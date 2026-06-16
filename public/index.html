@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="h-full bg-slate-950 text-slate-100">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Undercover - Jogo de Dedução Social</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Outfit -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Outfit', 'sans-serif'],
+          },
+          animation: {
+            'pulse-glow': 'pulseGlow 2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+            'float': 'float 3s ease-in-out infinite',
+          },
+          keyframes: {
+            pulseGlow: {
+              '0%, 100%': { opacity: 1, filter: 'drop-shadow(0 0 15px rgba(139, 92, 246, 0.6))' },
+              '50%': { opacity: .7, filter: 'drop-shadow(0 0 5px rgba(139, 92, 246, 0.2))' },
+            },
+            float: {
+              '0%, 100%': { transform: 'translateY(0)' },
+              '50%': { transform: 'translateY(-6px)' },
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Estilos extras e customizações */
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.65);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .text-glow-purple {
+      text-shadow: 0 0 12px rgba(167, 139, 250, 0.4);
+    }
+    .text-glow-rose {
+      text-shadow: 0 0 12px rgba(251, 113, 133, 0.4);
+    }
+  </style>
+</head>
+<body class="h-full flex flex-col justify-between overflow-x-hidden font-sans selection:bg-purple-500 selection:text-white">
+
+  <!-- Toast de Notificação -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-full max-w-xs px-4 pointer-events-none transition-all duration-300 transform -translate-y-10 opacity-0">
+    <div id="toast" class="glass-panel text-sm py-3 px-4 rounded-xl flex items-center gap-3 shadow-2xl border-l-4 border-purple-500">
+      <i data-lucide="info" class="w-5 h-5 text-purple-400 shrink-0"></i>
+      <span id="toast-message" class="font-medium text-slate-200"></span>
+    </div>
+  </div>
+
+  <!-- Background Decorativo -->
+  <div class="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
+    <div class="absolute -top-40 -right-40 w-96 h-96 bg-purple-900/25 rounded-full blur-[120px]"></div>
+    <div class="absolute top-1/2 -left-40 w-96 h-96 bg-indigo-900/20 rounded-full blur-[120px]"></div>
+    <div class="absolute -bottom-40 right-10 w-80 h-80 bg-rose-900/15 rounded-full blur-[100px]"></div>
+  </div>
+
+  <!-- Header Fixo -->
+  <header class="w-full max-w-md mx-auto pt-6 px-6 shrink-0 flex items-center justify-between">
+    <div class="flex items-center gap-2">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-purple-900/30">
+        <i data-lucide="spy" class="w-4 h-4 text-white">🕵️‍♂️</i>
+      </div>
+      <span class="font-extrabold text-xl tracking-tight bg-gradient-to-r from-purple-400 to-indigo-300 bg-clip-text text-transparent">UNDERCOVER</span>
+    </div>
+    <span class="text-xs bg-slate-900 border border-slate-800 text-slate-400 py-1 px-2.5 rounded-full flex items-center gap-1 font-medium">
+      <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+      Online
+    </span>
+  </header>
+
+  <!-- Container Principal Responsivo -->
+  <main class="w-full max-w-md mx-auto flex-1 flex flex-col justify-center px-6 py-8">
+
+    <!-- ==================== TELA 1: WELCOME ==================== -->
+    <section id="screen-welcome" class="w-full space-y-6">
+      <div class="text-center space-y-2 mb-2">
+        <h1 class="text-3xl font-black tracking-tight text-white animate-float">Descubra o Impostor!</h1>
+        <p class="text-slate-400 text-sm">Um jogo de palavras, mentiras e dedução social para jogar com amigos pelo celular.</p>
+      </div>
+
+      <div class="glass-panel p-6 rounded-2xl space-y-5 shadow-xl">
+        <!-- Input de Apelido -->
+        <div class="space-y-2">
+          <label for="input-nickname" class="block text-xs font-semibold uppercase tracking-wider text-slate-400">Seu Apelido</label>
+          <div class="relative">
+            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
+              <i data-lucide="user" class="w-5 h-5"></i>
+            </div>
+            <input type="text" id="input-nickname" placeholder="Ex: Sherlock" maxlength="15"
+              class="w-full bg-slate-950/80 border border-slate-800 focus:border-purple-500 rounded-xl py-3.5 pl-11 pr-4 text-white placeholder-slate-600 focus:outline-none focus:ring-1 focus:ring-purple-500 transition-all font-medium">
+          </div>
+        </div>
+
+        <div class="border-t border-slate-900/60 my-2"></div>
+
+        <!-- Seção Criar Sala -->
+        <button id="btn-create-room" 
+          class="w-full bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 active:scale-[0.98] text-white font-semibold py-4 px-4 rounded-xl shadow-lg shadow-purple-950/40 transition-all flex items-center justify-center gap-2">
+          <i data-lucide="plus-circle" class="w-5 h-5"></i>
+          Criar Nova Sala
+        </button>
+
+        <!-- Divisor OU -->
+        <div class="flex items-center gap-3 text-slate-600 text-xs font-bold uppercase tracking-wider my-2">
+          <div class="h-px bg-slate-900 flex-1"></div>
+          <span>Ou entrar em uma</span>
+          <div class="h-px bg-slate-900 flex-1"></div>
+        </div>
+
+        <!-- Seção Entrar Sala -->
+        <div class="space-y-3">
+          <div class="relative">
+            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
+              <i data-lucide="key-round" class="w-5 h-5"></i>
+            </div>
+            <input type="text" id="input-room-code" placeholder="CÓDIGO DA SALA (EX: X7K2)" maxlength="4"
+              class="w-full bg-slate-950/80 border border-slate-800 focus:border-purple-500 rounded-xl py-3.5 pl-11 pr-4 text-white placeholder-slate-600 focus:outline-none focus:ring-1 focus:ring-purple-500 transition-all font-mono font-bold tracking-widest text-center uppercase">
+          </div>
+          <button id="btn-join-room" 
+            class="w-full bg-slate-900 hover:bg-slate-800/80 active:scale-[0.98] border border-slate-800 text-slate-200 font-semibold py-4 px-4 rounded-xl transition-all flex items-center justify-center gap-2">
+            <i data-lucide="log-in" class="w-5 h-5 text-indigo-400"></i>
+            Entrar na Sala Existente
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TELA 2: LOBBY ==================== -->
+    <section id="screen-lobby" class="w-full space-y-6 hidden">
+      <!-- Info da Sala -->
+      <div class="glass-panel p-5 rounded-2xl shadow-xl flex items-center justify-between">
+        <div class="space-y-1">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 block">Código da Sala</span>
+          <div class="flex items-center gap-2.5">
+            <span id="lobby-room-code" class="text-3xl font-black tracking-widest text-white font-mono bg-slate-950 px-3 py-1 rounded-lg border border-slate-800">----</span>
+            <button id="btn-copy-code" class="p-2 bg-slate-900 hover:bg-slate-800 rounded-lg text-slate-400 hover:text-white transition-colors" title="Copiar código">
+              <i data-lucide="copy" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+        <div class="text-right">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 block">Jogadores</span>
+          <span id="lobby-player-count" class="text-2xl font-black text-purple-400">0</span>
+        </div>
+      </div>
+
+      <!-- Lista de Jogadores -->
+      <div class="space-y-2">
+        <h3 class="text-sm font-semibold uppercase tracking-wider text-slate-400 px-1">Jogadores na Sala</h3>
+        <div id="lobby-players-list" class="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+          <!-- Gerado dinamicamente -->
+        </div>
+      </div>
+
+      <!-- Card Informativo/Dica -->
+      <div class="glass-panel p-4 rounded-xl border-l-4 border-indigo-500 bg-indigo-950/20 flex gap-3 items-start">
+        <i data-lucide="help-circle" class="w-5 h-5 text-indigo-400 shrink-0 mt-0.5"></i>
+        <div class="text-xs text-slate-400 space-y-1">
+          <p class="font-semibold text-slate-200">Como funciona?</p>
+          <p>O Host inicia. Todos recebem palavras semelhantes. O **Impostor** recebe uma palavra ligeiramente diferente da dos **Civis**. Sem revelar sua palavra, todos devem descrevê-la em rodadas até que o Impostor seja descoberto!</p>
+        </div>
+      </div>
+
+      <!-- Ações do Lobby -->
+      <div class="space-y-3 pt-2">
+        <!-- Botão Iniciar Jogo (Visível apenas para Host) -->
+        <button id="btn-start-game" 
+          class="w-full bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 active:scale-[0.98] disabled:from-slate-900 disabled:to-slate-900 disabled:text-slate-500 disabled:border disabled:border-slate-800 disabled:cursor-not-allowed disabled:scale-100 font-semibold py-4.5 px-4 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-purple-950/20">
+          <i data-lucide="play" class="w-5 h-5"></i>
+          <span>Iniciar Jogo</span>
+        </button>
+        <!-- Info de espera para não-hosts -->
+        <div id="lobby-wait-msg" class="hidden text-center text-xs text-slate-500 font-medium py-2 animate-pulse">
+          Aguardando o Host iniciar a partida...
+        </div>
+
+        <button id="btn-leave-lobby" 
+          class="w-full bg-slate-950 hover:bg-slate-900 active:scale-[0.98] border border-slate-900 text-slate-400 hover:text-rose-400 font-medium py-3 px-4 rounded-xl transition-all text-sm flex items-center justify-center gap-2">
+          <i data-lucide="log-out" class="w-4 h-4"></i>
+          Sair da Sala
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== TELA 3: JOGO ==================== -->
+    <section id="screen-game" class="w-full space-y-6 hidden">
+      <div class="text-center space-y-2">
+        <span class="text-xs font-extrabold uppercase tracking-widest text-indigo-400 bg-indigo-950/40 px-3 py-1 rounded-full border border-indigo-900/60 inline-block">Rodada Iniciada</span>
+        <h2 class="text-2xl font-black text-white">Mantenha segredo!</h2>
+        <p class="text-xs text-slate-400">Não deixe que vejam a tela do seu celular.</p>
+      </div>
+
+      <!-- Card Secreto -->
+      <div id="game-card" class="relative w-full aspect-[4/3] rounded-2xl cursor-pointer select-none transition-all duration-500 transform-gpu preserve-3d shadow-2xl glass-panel flex flex-col items-center justify-center p-6 text-center group border border-slate-800 hover:border-purple-500/50">
+        
+        <!-- Estado Oculto (Default) -->
+        <div id="card-hidden-state" class="flex flex-col items-center justify-center space-y-4">
+          <div class="w-16 h-16 rounded-full bg-purple-900/40 flex items-center justify-center text-purple-400 animate-pulse border border-purple-500/20">
+            <i data-lucide="eye-off" class="w-8 h-8"></i>
+          </div>
+          <div class="space-y-1">
+            <p class="font-bold text-lg text-slate-200">Palavra Oculta</p>
+            <p class="text-xs text-slate-500">Toque no card para revelar</p>
+          </div>
+        </div>
+
+        <!-- Estado Revelado -->
+        <div id="card-revealed-state" class="hidden flex flex-col items-center justify-center space-y-5 w-full">
+          <!-- Badge do Papel -->
+          <div id="game-role-badge" class="px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-widest">
+            CIVIL
+          </div>
+          
+          <div class="space-y-1 w-full px-4">
+            <span class="text-[10px] font-bold uppercase tracking-widest text-slate-500 block">Sua Palavra Secreta</span>
+            <div id="game-secret-word" class="text-4xl font-extrabold text-white tracking-wide break-words py-1">
+              ---
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-slate-900/80 w-full">
+            <p class="text-[10px] text-slate-500 italic">Toque novamente para ocultar</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Painel de Votação -->
+      <div id="game-voting-panel" class="glass-panel p-5 rounded-2xl space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-semibold uppercase tracking-wider text-slate-400">Quem é o Impostor?</h3>
+          <span id="voting-status-badge" class="bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded">Em Andamento</span>
+        </div>
+        
+        <div id="game-voting-list" class="space-y-2.5">
+          <!-- Gerado dinamicamente no JS -->
+        </div>
+
+        <!-- Botão Revelar Votação (Apenas para o Host) -->
+        <button id="btn-reveal-voting" class="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 active:scale-[0.98] text-white font-semibold py-3 px-4 rounded-xl transition-all flex items-center justify-center gap-2 text-sm shadow-lg shadow-indigo-950/20 mt-2 hidden">
+          <i data-lucide="award" class="w-4 h-4"></i>
+          Revelar Resultados dos Votos
+        </button>
+      </div>
+
+      <!-- Card de Resultado da Votação (Oculto por padrão) -->
+      <div id="game-result-card" class="glass-panel p-5 rounded-2xl border-2 border-dashed border-indigo-500/50 space-y-4 hidden">
+        <div class="text-center space-y-2">
+          <div class="inline-flex w-12 h-12 rounded-full bg-indigo-500/20 items-center justify-center text-indigo-400 border border-indigo-500/30">
+            <i data-lucide="megaphone" class="w-6 h-6"></i>
+          </div>
+          <h3 id="result-title" class="text-xl font-extrabold text-white">Resultado Final</h3>
+          <p id="result-desc" class="text-xs text-slate-400 px-4"></p>
+        </div>
+        
+        <div class="border-t border-slate-900/60 my-2"></div>
+        
+        <div class="grid grid-cols-2 gap-3 text-center text-xs">
+          <div class="bg-slate-950 p-2.5 rounded-xl border border-slate-900">
+            <span class="text-slate-500 block uppercase tracking-wider text-[9px] font-bold">Palavra dos Civis</span>
+            <span id="result-civil-word" class="font-extrabold text-white text-sm">---</span>
+          </div>
+          <div class="bg-slate-950 p-2.5 rounded-xl border border-slate-900">
+            <span class="text-slate-500 block uppercase tracking-wider text-[9px] font-bold">Palavra do Impostor</span>
+            <span id="result-impostor-word" class="font-extrabold text-rose-400 text-sm">---</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Regras Rápidas da Fase -->
+      <div class="glass-panel p-4.5 rounded-xl space-y-3">
+        <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+          <i data-lucide="info" class="w-3.5 h-3.5 text-purple-400"></i> Instalações do Jogo
+        </h4>
+        <ul class="text-xs text-slate-400 space-y-2 list-none pl-0">
+          <li class="flex items-start gap-2">
+            <span class="text-purple-400 font-bold shrink-0">1.</span>
+            <span>Cada jogador, na sua vez, fala **uma única palavra** que descreve a sua palavra secreta.</span>
+          </li>
+          <li class="flex items-start gap-2">
+            <span class="text-purple-400 font-bold shrink-0">2.</span>
+            <span>É proibido falar a palavra secreta diretamente, traduzi-la ou mentir se for Civil.</span>
+          </li>
+          <li class="flex items-start gap-2">
+            <span class="text-purple-400 font-bold shrink-0">3.</span>
+            <span>No final da rodada, votem no jogador suspeito de ser o **Impostor**!</span>
+          </li>
+        </ul>
+      </div>
+
+      <!-- Ações do Jogo -->
+      <div class="space-y-3 pt-2">
+        <!-- Apenas o Host pode reiniciar -->
+        <button id="btn-restart-game" 
+          class="w-full bg-slate-900 hover:bg-slate-800 active:scale-[0.98] border border-slate-800 text-slate-200 font-semibold py-4 px-4 rounded-xl transition-all flex items-center justify-center gap-2 hidden">
+          <i data-lucide="rotate-ccw" class="w-5 h-5 text-indigo-400"></i>
+          Nova Rodada (Lobby)
+        </button>
+
+        <button id="btn-leave-game" 
+          class="w-full bg-slate-950 hover:bg-slate-900 active:scale-[0.98] border border-slate-900 text-slate-400 hover:text-rose-400 font-medium py-3 px-4 rounded-xl transition-all text-sm flex items-center justify-center gap-2">
+          <i data-lucide="log-out" class="w-4 h-4"></i>
+          Sair da Partida
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer Fixo -->
+  <footer class="w-full text-center py-4 text-[10px] text-slate-600 uppercase tracking-widest shrink-0 border-t border-slate-900/30">
+    Desenvolvido com Node.js & Socket.io
+  </footer>
+
+  <!-- Socket.io Client (Servido pelo backend Socket.io automaticamente) -->
+  <script src="/socket.io/socket.io.js"></script>
+
+  <!-- Lógica da SPA no Frontend -->
+  <script>
+    // Inicialização do Socket.io
+    const socket = io();
+
+    // Referências do DOM
+    const screens = {
+      welcome: document.getElementById('screen-welcome'),
+      lobby: document.getElementById('screen-lobby'),
+      game: document.getElementById('screen-game')
+    };
+
+    const inputs = {
+      nickname: document.getElementById('input-nickname'),
+      roomCode: document.getElementById('input-room-code')
+    };
+
+    const btns = {
+      createRoom: document.getElementById('btn-create-room'),
+      joinRoom: document.getElementById('btn-join-room'),
+      copyCode: document.getElementById('btn-copy-code'),
+      startGame: document.getElementById('btn-start-game'),
+      leaveLobby: document.getElementById('btn-leave-lobby'),
+      restartGame: document.getElementById('btn-restart-game'),
+      leaveGame: document.getElementById('btn-leave-game'),
+      revealVoting: document.getElementById('btn-reveal-voting')
+    };
+
+    const display = {
+      lobbyCode: document.getElementById('lobby-room-code'),
+      playerCount: document.getElementById('lobby-player-count'),
+      playersList: document.getElementById('lobby-players-list'),
+      waitMsg: document.getElementById('lobby-wait-msg'),
+      gameCard: document.getElementById('game-card'),
+      cardHidden: document.getElementById('card-hidden-state'),
+      cardRevealed: document.getElementById('card-revealed-state'),
+      gameRoleBadge: document.getElementById('game-role-badge'),
+      gameSecretWord: document.getElementById('game-secret-word'),
+      votingPanel: document.getElementById('game-voting-panel'),
+      votingStatus: document.getElementById('voting-status-badge'),
+      votingList: document.getElementById('game-voting-list'),
+      resultCard: document.getElementById('game-result-card'),
+      resultTitle: document.getElementById('result-title'),
+      resultDesc: document.getElementById('result-desc'),
+      resultCivilWord: document.getElementById('result-civil-word'),
+      resultImpostorWord: document.getElementById('result-impostor-word')
+    };
+
+    // Estado da SPA local
+    let currentRoom = null;
+    let localPlayer = {
+      name: '',
+      isHost: false,
+      role: null,
+      word: null
+    };
+    let cardIsRevealed = false;
+    let votes = {};
+    let votingRevealed = false;
+
+    // Recupera apelido do localStorage se existir
+    if (localStorage.getItem('undercover_nickname')) {
+      inputs.nickname.value = localStorage.getItem('undercover_nickname');
+    }
+
+    // Gerador de cores determinísticas baseado no nome do jogador (para avatares bonitos)
+    function getAvatarColor(name) {
+      const colors = [
+        'bg-red-500/20 text-red-400 border-red-500/30',
+        'bg-orange-500/20 text-orange-400 border-orange-500/30',
+        'bg-amber-500/20 text-amber-400 border-amber-500/30',
+        'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',
+        'bg-teal-500/20 text-teal-400 border-teal-500/30',
+        'bg-cyan-500/20 text-cyan-400 border-cyan-500/30',
+        'bg-sky-500/20 text-sky-400 border-sky-500/30',
+        'bg-blue-500/20 text-blue-400 border-blue-500/30',
+        'bg-indigo-500/20 text-indigo-400 border-indigo-500/30',
+        'bg-violet-500/20 text-violet-400 border-violet-500/30',
+        'bg-purple-500/20 text-purple-400 border-purple-500/30',
+        'bg-fuchsia-500/20 text-fuchsia-400 border-fuchsia-500/30',
+        'bg-pink-500/20 text-pink-400 border-pink-500/30',
+        'bg-rose-500/20 text-rose-400 border-rose-500/30',
+      ];
+      let hash = 0;
+      for (let i = 0; i < name.length; i++) {
+        hash = name.charCodeAt(i) + ((hash << 5) - hash);
+      }
+      const index = Math.abs(hash) % colors.length;
+      return colors[index];
+    }
+
+    // Exibição de Mensagens Pop-up customizadas (Toast)
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toast-message');
+      
+      toastMsg.innerText = message;
+      
+      // Estilos baseados no tipo
+      if (type === 'error') {
+        toast.className = "glass-panel text-sm py-3 px-4 rounded-xl flex items-center gap-3 shadow-2xl border-l-4 border-rose-500";
+      } else if (type === 'success') {
+        toast.className = "glass-panel text-sm py-3 px-4 rounded-xl flex items-center gap-3 shadow-2xl border-l-4 border-emerald-500";
+      } else {
+        toast.className = "glass-panel text-sm py-3 px-4 rounded-xl flex items-center gap-3 shadow-2xl border-l-4 border-purple-500";
+      }
+      
+      // Mostrar toast
+      container.classList.remove('opacity-0', '-translate-y-10');
+      container.classList.add('opacity-100', 'translate-y-0');
+      
+      // Ocultar após 3.5 segundos
+      setTimeout(() => {
+        container.classList.remove('opacity-100', 'translate-y-0');
+        container.classList.add('opacity-0', '-translate-y-10');
+      }, 3500);
+    }
+
+    // Controle de Telas (Navegação SPA)
+    function switchScreen(screenName) {
+      Object.keys(screens).forEach(key => {
+        if (key === screenName) {
+          screens[key].classList.remove('hidden');
+        } else {
+          screens[key].classList.add('hidden');
+        }
+      });
+      // Recriar ícones dinâmicos do Lucide
+      lucide.createIcons();
+    }
+
+    // Formatação automática do código da sala no input
+    inputs.roomCode.addEventListener('input', (e) => {
+      e.target.value = e.target.value.toUpperCase();
+    });
+
+    // Ação: Criar Sala
+    btns.createRoom.addEventListener('click', () => {
+      const name = inputs.nickname.value.trim();
+      if (!name) {
+        showToast('Por favor, digite seu apelido primeiro!', 'error');
+        inputs.nickname.focus();
+        return;
+      }
+      
+      localStorage.setItem('undercover_nickname', name);
+      localPlayer.name = name;
+
+      socket.emit('criar_sala', name, (res) => {
+        if (res.success) {
+          currentRoom = res.room;
+          updateLobbyState();
+          switchScreen('lobby');
+          showToast('Sala criada com sucesso!', 'success');
+        } else {
+          showToast(res.error, 'error');
+        }
+      });
+    });
+
+    // Ação: Entrar na Sala
+    btns.joinRoom.addEventListener('click', () => {
+      const name = inputs.nickname.value.trim();
+      const code = inputs.roomCode.value.trim().toUpperCase();
+
+      if (!name) {
+        showToast('Por favor, digite seu apelido primeiro!', 'error');
+        inputs.nickname.focus();
+        return;
+      }
+      if (!code || code.length !== 4) {
+        showToast('Digite um código de sala válido (4 caracteres).', 'error');
+        inputs.roomCode.focus();
+        return;
+      }
+
+      localStorage.setItem('undercover_nickname', name);
+      localPlayer.name = name;
+
+      socket.emit('entrar_sala', { roomCode: code, playerName: name }, (res) => {
+        if (res.success) {
+          currentRoom = res.room;
+          updateLobbyState();
+          switchScreen('lobby');
+          showToast('Você entrou na sala!', 'success');
+        } else {
+          showToast(res.error, 'error');
+        }
+      });
+    });
+
+    // Ação: Copiar Código
+    btns.copyCode.addEventListener('click', () => {
+      if (!currentRoom) return;
+      navigator.clipboard.writeText(currentRoom.code).then(() => {
+        showToast('Código copiado para a área de transferência!', 'success');
+      }).catch(err => {
+        showToast('Não foi possível copiar automaticamente.', 'error');
+      });
+    });
+
+    // Ação: Iniciar Jogo
+    btns.startGame.addEventListener('click', () => {
+      if (!localPlayer.isHost) return;
+      socket.emit('iniciar_jogo', (res) => {
+        if (!res.success) {
+          showToast(res.error, 'error');
+        }
+      });
+    });
+
+    // Ação: Voltar ao Lobby (Reiniciar Partida)
+    btns.restartGame.addEventListener('click', () => {
+      if (!localPlayer.isHost) return;
+      socket.emit('voltar_ao_lobby', (res) => {
+        if (!res.success) {
+          showToast(res.error, 'error');
+        }
+      });
+    });
+
+    // Ação: Revelar Votação (Host encerra)
+    btns.revealVoting.addEventListener('click', () => {
+      if (!localPlayer.isHost) return;
+      socket.emit('revelar_votacao', (res) => {
+        if (!res.success) {
+          showToast(res.error, 'error');
+        }
+      });
+    });
+
+    // Função global para votar/desvotar via botão
+    window.voteForPlayer = function(targetName) {
+      if (votingRevealed) return;
+      
+      const currentVote = votes[localPlayer.name];
+      const newTarget = (currentVote === targetName) ? null : targetName;
+
+      socket.emit('votar_jogador', { targetName: newTarget }, (res) => {
+        if (!res.success) {
+          showToast(res.error, 'error');
+        }
+      });
+    };
+
+    // Renderiza a lista de votação dos jogadores na rodada
+    function updateGameVotingList() {
+      if (!currentRoom) return;
+
+      display.votingList.innerHTML = '';
+      
+      currentRoom.players.forEach(p => {
+        const item = document.createElement('div');
+        item.className = "flex items-center justify-between p-3 rounded-xl bg-slate-950/80 border border-slate-900 hover:border-slate-800 transition-colors";
+        
+        // Votos recebidos por este jogador
+        const votersForThisPlayer = [];
+        Object.entries(votes).forEach(([voterName, targetName]) => {
+          if (targetName === p.name) {
+            votersForThisPlayer.push(voterName);
+          }
+        });
+
+        const voteCount = votersForThisPlayer.length;
+        const hasVotedForThis = votes[localPlayer.name] === p.name;
+        const isSelf = p.name.toLowerCase() === localPlayer.name.toLowerCase();
+
+        // Avatares resumidos de quem votou nele
+        const voterAvatars = votersForThisPlayer.map(voter => {
+          return `<span class="text-[9.5px] bg-indigo-500/20 text-indigo-300 px-1.5 py-0.5 rounded font-bold uppercase tracking-wide border border-indigo-500/20">${voter.substring(0, 3)}</span>`;
+        }).join(' ');
+
+        item.innerHTML = `
+          <div class="flex items-center gap-2.5">
+            <span class="font-semibold text-sm text-slate-200">${p.name} ${isSelf ? '<span class="text-[10px] text-purple-400 font-medium">(Você)</span>' : ''}</span>
+            <div class="flex gap-1 items-center flex-wrap">
+              ${voterAvatars}
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            ${voteCount > 0 ? `<span class="text-[10px] text-slate-500 font-bold mr-1">${voteCount} voto(s)</span>` : ''}
+            
+            ${!isSelf && !votingRevealed ? `
+              <button onclick="voteForPlayer('${p.name}')" 
+                class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  hasVotedForThis 
+                    ? 'bg-rose-600/90 hover:bg-rose-600 text-white' 
+                    : 'bg-slate-900 hover:bg-slate-850 text-slate-300 hover:text-white border border-slate-850 active:scale-95'
+                }">
+                ${hasVotedForThis ? 'Desvotar' : 'Votar'}
+              </button>
+            ` : ''}
+          </div>
+        `;
+        display.votingList.appendChild(item);
+      });
+
+      // Se for host e não revelado, exibe botão de revelação
+      if (localPlayer.isHost && !votingRevealed) {
+        btns.revealVoting.classList.remove('hidden');
+      } else {
+        btns.revealVoting.classList.add('hidden');
+      }
+
+      lucide.createIcons();
+    }
+
+    // Ação: Sair da Sala (Lobby)
+    btns.leaveLobby.addEventListener('click', () => {
+      window.location.reload();
+    });
+
+    // Ação: Sair da Partida (Em jogo)
+    btns.leaveGame.addEventListener('click', () => {
+      window.location.reload();
+    });
+
+    // Lógica do Card Revelar/Ocultar
+    display.gameCard.addEventListener('click', () => {
+      cardIsRevealed = !cardIsRevealed;
+      
+      // Haptic feedback (vibração leve) se disponível no celular
+      if (navigator.vibrate) {
+        navigator.vibrate(30);
+      }
+
+      if (cardIsRevealed) {
+        // Revela card com animação simples
+        display.cardHidden.classList.add('hidden');
+        display.cardRevealed.classList.remove('hidden');
+        
+        // Estilo do badge conforme papel
+        if (localPlayer.role === 'Impostor') {
+          display.gameRoleBadge.className = "px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-widest bg-rose-500/20 text-rose-400 border border-rose-500/30 text-glow-rose";
+        } else {
+          display.gameRoleBadge.className = "px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-widest bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-glow-purple";
+        }
+      } else {
+        // Oculta card
+        display.cardRevealed.classList.add('hidden');
+        display.cardHidden.classList.remove('hidden');
+      }
+    });
+
+    // Atualiza o estado da tela do Lobby (Listagem de jogadores e permissões)
+    function updateLobbyState() {
+      if (!currentRoom) return;
+
+      display.lobbyCode.innerText = currentRoom.code;
+      display.playerCount.innerText = `${currentRoom.players.length}/8`;
+
+      // Encontra quem eu sou na lista atualizada
+      const me = currentRoom.players.find(p => p.name.toLowerCase() === localPlayer.name.toLowerCase());
+      if (me) {
+        localPlayer.isHost = me.isHost;
+      }
+
+      // Renderiza lista de jogadores com avatares e badges
+      display.playersList.innerHTML = '';
+      currentRoom.players.forEach(p => {
+        const item = document.createElement('div');
+        item.className = "glass-panel flex items-center justify-between p-3.5 rounded-xl border border-slate-900 hover:border-slate-800 transition-colors";
+        
+        const avatarStyle = getAvatarColor(p.name);
+        
+        item.innerHTML = `
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full border flex items-center justify-center font-bold text-sm shadow-inner uppercase tracking-wider ${avatarStyle}">
+              ${p.name.charAt(0)}
+            </div>
+            <span class="font-semibold text-slate-200">${p.name} ${p.name.toLowerCase() === localPlayer.name.toLowerCase() ? '<span class="text-xs text-purple-400 font-medium">(Você)</span>' : ''}</span>
+          </div>
+          ${p.isHost ? `
+            <span class="bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full flex items-center gap-1">
+              <i data-lucide="crown" class="w-3 h-3 text-amber-400"></i> Host
+            </span>
+          ` : `
+            <span class="text-slate-600 text-[10px] font-bold uppercase tracking-widest">Jogador</span>
+          `}
+        `;
+        display.playersList.appendChild(item);
+      });
+
+      // Lógica de visualização do Host no Lobby
+      if (localPlayer.isHost) {
+        btns.startGame.classList.remove('hidden');
+        display.waitMsg.classList.add('hidden');
+        
+        // Ativa/desativa botão de iniciar se tiver pelo menos 3 jogadores
+        if (currentRoom.players.length >= 3) {
+          btns.startGame.removeAttribute('disabled');
+          btns.startGame.classList.add('animate-pulse-glow');
+        } else {
+          btns.startGame.setAttribute('disabled', 'true');
+          btns.startGame.classList.remove('animate-pulse-glow');
+        }
+      } else {
+        btns.startGame.classList.add('hidden');
+        display.waitMsg.classList.remove('hidden');
+      }
+
+      lucide.createIcons();
+    }
+
+    // ==================== LISTNERS DE EVENTO SOCKET.IO ====================
+
+    // Evento: Atualização da Sala em Tempo Real
+    socket.on('sala_atualizada', (updatedRoom) => {
+      console.log('[SOCKET] Sala atualizada:', updatedRoom);
+      currentRoom = updatedRoom;
+
+      // Se a sala mudou de estado para 'jogando', preparamos a UI de jogo
+      if (updatedRoom.state === 'jogando') {
+        // Reseta estados locais da rodada
+        votes = {};
+        votingRevealed = false;
+
+        // Oculta resultado anterior e reseta painel
+        display.resultCard.classList.add('hidden');
+        display.votingStatus.innerText = "Em Andamento";
+        display.votingStatus.className = "bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded";
+
+        // Configura visibilidade do botão de reiniciar (apenas o Host reinicia e apenas após a revelação)
+        btns.restartGame.classList.add('hidden');
+        
+        // Garante que o card esteja com estado oculto por padrão
+        cardIsRevealed = false;
+        display.cardRevealed.classList.add('hidden');
+        display.cardHidden.classList.remove('hidden');
+        
+        switchScreen('game');
+        updateGameVotingList();
+      } 
+      // Se voltou para o lobby de forma geral
+      else if (updatedRoom.state === 'lobby') {
+        localPlayer.role = null;
+        localPlayer.word = null;
+        updateLobbyState();
+        switchScreen('lobby');
+      }
+    });
+
+    // Evento: Jogo Iniciado (Com dados privados de papel e palavra)
+    socket.on('jogo_iniciado', (data) => {
+      console.log('[SOCKET] Recebido papel privado:', data);
+      localPlayer.role = data.role;
+      localPlayer.word = data.word;
+
+      // Preenche os campos do card
+      display.gameRoleBadge.innerText = localPlayer.role;
+      display.gameSecretWord.innerText = localPlayer.word;
+    });
+
+    // Evento: Atualização de Votos
+    socket.on('votos_atualizados', (data) => {
+      votes = data.votes;
+      if (screens.game.classList.contains('hidden') === false) {
+        updateGameVotingList();
+      }
+    });
+
+    // Evento: Resultado da Votação Revelado
+    socket.on('resultado_votacao', (data) => {
+      votingRevealed = true;
+      votes = data.votes;
+
+      updateGameVotingList();
+
+      // Atualiza status
+      display.votingStatus.innerText = "Encerrada";
+      display.votingStatus.className = "bg-rose-500/10 text-rose-400 border border-rose-500/20 text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded";
+
+      // Preenche palavras finais
+      display.resultCivilWord.innerText = data.civilWord;
+      display.resultImpostorWord.innerText = data.impostorWord;
+
+      // Monta veredito
+      let title = "";
+      let desc = "";
+
+      if (data.wasImpostorCaught) {
+        title = "Vitória dos Civis! 🏆";
+        desc = `O Impostor <strong>${data.impostorName}</strong> foi descoberto! Ele recebeu o maior número de votos (${data.maxVotes} voto(s)). Sua palavra era "${data.impostorWord}".`;
+        display.resultCard.className = "glass-panel p-5 rounded-2xl border-2 border-emerald-500/40 space-y-4 shadow-lg shadow-emerald-950/20";
+      } else {
+        title = "Vitória do Impostor! 😈";
+        if (data.mostVoted.length > 0) {
+          desc = `Os Civis erraram! O mais votado foi <strong>${data.mostVoted.join(', ')}</strong> (${data.maxVotes} voto(s)), mas o verdadeiro Impostor era <strong>${data.impostorName}</strong> (Palavra: "${data.impostorWord}").`;
+        } else {
+          desc = `Os Civis não votaram em ninguém! O verdadeiro Impostor era <strong>${data.impostorName}</strong> (Palavra: "${data.impostorWord}").`;
+        }
+        display.resultCard.className = "glass-panel p-5 rounded-2xl border-2 border-rose-500/40 space-y-4 shadow-lg shadow-rose-950/20";
+      }
+
+      display.resultTitle.innerHTML = title;
+      display.resultDesc.innerHTML = desc;
+      display.resultCard.classList.remove('hidden');
+
+      // Se for o Host, habilita o botão para reiniciar a partida
+      if (localPlayer.isHost) {
+        btns.restartGame.classList.remove('hidden');
+      }
+
+      lucide.createIcons();
+    });
+
+    // Tratamento de desconexões imprevistas ou erros
+    socket.on('disconnect', () => {
+      showToast('Conexão perdida com o servidor. Tentando reconectar...', 'error');
+    });
+
+    socket.on('connect', () => {
+      console.log('[SOCKET] Conectado ao servidor!');
+    });
+  </script>
+</body>
+</html>
