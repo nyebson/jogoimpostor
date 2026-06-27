@@ -141,7 +141,7 @@
     </section>
 
     <!-- ==================== TELA 2: LOBBY ==================== -->
-    <section id="screen-lobby" class="w-full space-y-6 hidden">
+    <section id="screen-lobby" class="w-full space-y-5 hidden">
       <!-- Info da Sala -->
       <div class="glass-panel p-5 rounded-2xl shadow-xl flex items-center justify-between">
         <div class="space-y-1">
@@ -159,26 +159,36 @@
         </div>
       </div>
 
+      <!-- Configurações de Partida (Modo de Jogo) -->
+      <div class="glass-panel p-4.5 rounded-2xl space-y-2.5 shadow-xl">
+        <label class="block text-xs font-extrabold uppercase tracking-wider text-slate-400">Configuração de Modo</label>
+        
+        <!-- Dropdown (Apenas para Host) -->
+        <select id="lobby-mode-select" class="w-full bg-slate-950 border border-slate-800 focus:border-purple-500 rounded-xl py-3 px-3.5 text-sm text-slate-200 focus:outline-none focus:ring-1 focus:ring-purple-500 transition-all font-medium hidden">
+          <option value="palavra_secreta">Palavra Secreta (Diferença Sutil)</option>
+          <option value="locais_funcoes">Locais & Funções</option>
+          <option value="categoria_item">Categoria + Item</option>
+          <option value="filmes_series">Filmes & Séries</option>
+        </select>
+
+        <!-- Badge de Visualização (Para outros jogadores) -->
+        <div id="lobby-mode-display" class="text-sm font-bold text-purple-400 bg-purple-950/20 py-3 px-3.5 rounded-xl border border-purple-500/10 flex items-center gap-2">
+          <i data-lucide="gamepad-2" class="w-4 h-4 shrink-0 text-purple-400"></i>
+          <span id="lobby-mode-text">Carregando modo...</span>
+        </div>
+      </div>
+
       <!-- Lista de Jogadores -->
       <div class="space-y-2">
         <h3 class="text-sm font-semibold uppercase tracking-wider text-slate-400 px-1">Jogadores na Sala</h3>
-        <div id="lobby-players-list" class="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+        <div id="lobby-players-list" class="space-y-2.5 max-h-56 overflow-y-auto pr-1">
           <!-- Gerado dinamicamente -->
         </div>
       </div>
 
-      <!-- Card Informativo/Dica -->
-      <div class="glass-panel p-4 rounded-xl border-l-4 border-indigo-500 bg-indigo-950/20 flex gap-3 items-start">
-        <i data-lucide="help-circle" class="w-5 h-5 text-indigo-400 shrink-0 mt-0.5"></i>
-        <div class="text-xs text-slate-400 space-y-1">
-          <p class="font-semibold text-slate-200">Como funciona?</p>
-          <p>O Host inicia. Todos recebem palavras semelhantes. O **Impostor** recebe uma palavra ligeiramente diferente da dos **Civis**. Sem revelar sua palavra, todos devem descrevê-la em rodadas até que o Impostor seja descoberto!</p>
-        </div>
-      </div>
-
       <!-- Ações do Lobby -->
-      <div class="space-y-3 pt-2">
-        <!-- Botão Iniciar Jogo (Visível apenas para Host) -->
+      <div class="space-y-3 pt-1">
+        <!-- Botão Iniciar Jogo -->
         <button id="btn-start-game" 
           class="w-full bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 active:scale-[0.98] disabled:from-slate-900 disabled:to-slate-900 disabled:text-slate-500 disabled:border disabled:border-slate-800 disabled:cursor-not-allowed disabled:scale-100 font-semibold py-4.5 px-4 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-purple-950/20">
           <i data-lucide="play" class="w-5 h-5"></i>
@@ -214,27 +224,35 @@
             <i data-lucide="eye-off" class="w-8 h-8"></i>
           </div>
           <div class="space-y-1">
-            <p class="font-bold text-lg text-slate-200">Palavra Oculta</p>
+            <p class="font-bold text-lg text-slate-200">Informações Ocultas</p>
             <p class="text-xs text-slate-500">Toque no card para revelar</p>
           </div>
         </div>
 
         <!-- Estado Revelado -->
-        <div id="card-revealed-state" class="hidden flex flex-col items-center justify-center space-y-5 w-full">
+        <div id="card-revealed-state" class="hidden flex flex-col items-center justify-center space-y-4 w-full">
           <!-- Badge do Papel -->
           <div id="game-role-badge" class="px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-widest">
-            CIVIL
+            CARREGANDO
           </div>
           
           <div class="space-y-1 w-full px-4">
-            <span class="text-[10px] font-bold uppercase tracking-widest text-slate-500 block">Sua Palavra Secreta</span>
-            <div id="game-secret-word" class="text-4xl font-extrabold text-white tracking-wide break-words py-1">
+            <span class="text-[10px] font-bold uppercase tracking-widest text-slate-500 block">Sua Palavra Secreta / Local</span>
+            <div id="game-secret-word" class="text-3.5xl font-extrabold text-white tracking-wide break-words py-1">
               ---
             </div>
           </div>
 
-          <div class="pt-2 border-t border-slate-900/80 w-full">
-            <p class="text-[10px] text-slate-500 italic">Toque novamente para ocultar</p>
+          <!-- Dica Adicional -->
+          <div class="space-y-1 w-full px-4">
+            <span class="text-[10px] font-bold uppercase tracking-widest text-slate-500 block">Instrução / Dica do Papel</span>
+            <div id="game-clue-text" class="text-xs text-slate-300 font-medium px-3 py-1.5 bg-slate-950/60 rounded-xl border border-slate-900 leading-relaxed max-w-[280px] mx-auto">
+              ---
+            </div>
+          </div>
+
+          <div class="pt-1 w-full">
+            <p class="text-[10px] text-slate-500 italic">Toque para ocultar novamente</p>
           </div>
         </div>
       </div>
@@ -275,7 +293,7 @@
             <span id="result-civil-word" class="font-extrabold text-white text-sm">---</span>
           </div>
           <div class="bg-slate-950 p-2.5 rounded-xl border border-slate-900">
-            <span class="text-slate-500 block uppercase tracking-wider text-[9px] font-bold">Palavra do Impostor</span>
+            <span class="text-slate-500 block uppercase tracking-wider text-[9px] font-bold">Informação do Impostor</span>
             <span id="result-impostor-word" class="font-extrabold text-rose-400 text-sm">---</span>
           </div>
         </div>
@@ -284,20 +302,20 @@
       <!-- Regras Rápidas da Fase -->
       <div class="glass-panel p-4.5 rounded-xl space-y-3">
         <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-          <i data-lucide="info" class="w-3.5 h-3.5 text-purple-400"></i> Instalações do Jogo
+          <i data-lucide="info" class="w-3.5 h-3.5 text-purple-400"></i> Instruções do Jogo
         </h4>
         <ul class="text-xs text-slate-400 space-y-2 list-none pl-0">
           <li class="flex items-start gap-2">
             <span class="text-purple-400 font-bold shrink-0">1.</span>
-            <span>Cada jogador, na sua vez, fala **uma única palavra** que descreve a sua palavra secreta.</span>
+            <span>Cada jogador, na sua vez, fala **uma única palavra** ou frase curta para descrever o que sabe.</span>
           </li>
           <li class="flex items-start gap-2">
             <span class="text-purple-400 font-bold shrink-0">2.</span>
-            <span>É proibido falar a palavra secreta diretamente, traduzi-la ou mentir se for Civil.</span>
+            <span>O Impostor tem uma **dica importante** (como categoria, local ou gênero) para ajudá-lo a se misturar sem ser óbvio.</span>
           </li>
           <li class="flex items-start gap-2">
             <span class="text-purple-400 font-bold shrink-0">3.</span>
-            <span>No final da rodada, votem no jogador suspeito de ser o **Impostor**!</span>
+            <span>Todos debatem e votam em quem suspeitam ser o Impostor no painel de votação.</span>
           </li>
         </ul>
       </div>
@@ -326,7 +344,7 @@
     Desenvolvido com Node.js & Socket.io
   </footer>
 
-  <!-- Socket.io Client (Servido pelo backend Socket.io automaticamente) -->
+  <!-- Socket.io Client -->
   <script src="/socket.io/socket.io.js"></script>
 
   <!-- Lógica da SPA no Frontend -->
@@ -362,11 +380,15 @@
       playerCount: document.getElementById('lobby-player-count'),
       playersList: document.getElementById('lobby-players-list'),
       waitMsg: document.getElementById('lobby-wait-msg'),
+      modeSelect: document.getElementById('lobby-mode-select'),
+      modeDisplay: document.getElementById('lobby-mode-display'),
+      modeText: document.getElementById('lobby-mode-text'),
       gameCard: document.getElementById('game-card'),
       cardHidden: document.getElementById('card-hidden-state'),
       cardRevealed: document.getElementById('card-revealed-state'),
       gameRoleBadge: document.getElementById('game-role-badge'),
       gameSecretWord: document.getElementById('game-secret-word'),
+      gameClue: document.getElementById('game-clue-text'),
       votingPanel: document.getElementById('game-voting-panel'),
       votingStatus: document.getElementById('voting-status-badge'),
       votingList: document.getElementById('game-voting-list'),
@@ -383,7 +405,8 @@
       name: '',
       isHost: false,
       role: null,
-      word: null
+      word: null,
+      clue: null
     };
     let cardIsRevealed = false;
     let votes = {};
@@ -531,6 +554,16 @@
       });
     });
 
+    // Ação: Mudar Modo (Host Apenas)
+    display.modeSelect.addEventListener('change', (e) => {
+      if (!localPlayer.isHost) return;
+      socket.emit('mudar_modo', e.target.value, (res) => {
+        if (!res.success) {
+          showToast(res.error, 'error');
+        }
+      });
+    });
+
     // Ação: Iniciar Jogo
     btns.startGame.addEventListener('click', () => {
       if (!localPlayer.isHost) return;
@@ -559,6 +592,16 @@
           showToast(res.error, 'error');
         }
       });
+    });
+
+    // Ação: Sair da Sala (Lobby)
+    btns.leaveLobby.addEventListener('click', () => {
+      window.location.reload();
+    });
+
+    // Ação: Sair da Partida (Em jogo)
+    btns.leaveGame.addEventListener('click', () => {
+      window.location.reload();
     });
 
     // Função global para votar/desvotar via botão
@@ -637,16 +680,6 @@
       lucide.createIcons();
     }
 
-    // Ação: Sair da Sala (Lobby)
-    btns.leaveLobby.addEventListener('click', () => {
-      window.location.reload();
-    });
-
-    // Ação: Sair da Partida (Em jogo)
-    btns.leaveGame.addEventListener('click', () => {
-      window.location.reload();
-    });
-
     // Lógica do Card Revelar/Ocultar
     display.gameCard.addEventListener('click', () => {
       cardIsRevealed = !cardIsRevealed;
@@ -674,7 +707,18 @@
       }
     });
 
-    // Atualiza o estado da tela do Lobby (Listagem de jogadores e permissões)
+    // Tradução legível do modo de jogo
+    function getModeName(mode) {
+      const modes = {
+        'palavra_secreta': 'Palavra Secreta (Diferença Sutil)',
+        'locais_funcoes': 'Locais & Funções',
+        'categoria_item': 'Categoria + Item',
+        'filmes_series': 'Filmes & Séries'
+      };
+      return modes[mode] || 'Desconhecido';
+    }
+
+    // Atualiza o estado da tela do Lobby (Listagem de jogadores e configurações)
     function updateLobbyState() {
       if (!currentRoom) return;
 
@@ -685,6 +729,17 @@
       const me = currentRoom.players.find(p => p.name.toLowerCase() === localPlayer.name.toLowerCase());
       if (me) {
         localPlayer.isHost = me.isHost;
+      }
+
+      // Sincroniza visualização do Modo de Jogo baseado se é Host ou não
+      if (localPlayer.isHost) {
+        display.modeSelect.classList.remove('hidden');
+        display.modeDisplay.classList.add('hidden');
+        display.modeSelect.value = currentRoom.mode;
+      } else {
+        display.modeSelect.classList.add('hidden');
+        display.modeDisplay.classList.remove('hidden');
+        display.modeText.innerText = getModeName(currentRoom.mode);
       }
 
       // Renderiza lista de jogadores com avatares e badges
@@ -718,7 +773,6 @@
         btns.startGame.classList.remove('hidden');
         display.waitMsg.classList.add('hidden');
         
-        // Ativa/desativa botão de iniciar se tiver pelo menos 3 jogadores
         if (currentRoom.players.length >= 3) {
           btns.startGame.removeAttribute('disabled');
           btns.startGame.classList.add('animate-pulse-glow');
@@ -734,7 +788,7 @@
       lucide.createIcons();
     }
 
-    // ==================== LISTNERS DE EVENTO SOCKET.IO ====================
+    // ==================== LISTENERS DE EVENTO SOCKET.IO ====================
 
     // Evento: Atualização da Sala em Tempo Real
     socket.on('sala_atualizada', (updatedRoom) => {
@@ -767,6 +821,7 @@
       else if (updatedRoom.state === 'lobby') {
         localPlayer.role = null;
         localPlayer.word = null;
+        localPlayer.clue = null;
         updateLobbyState();
         switchScreen('lobby');
       }
@@ -777,10 +832,12 @@
       console.log('[SOCKET] Recebido papel privado:', data);
       localPlayer.role = data.role;
       localPlayer.word = data.word;
+      localPlayer.clue = data.clue;
 
       // Preenche os campos do card
       display.gameRoleBadge.innerText = localPlayer.role;
       display.gameSecretWord.innerText = localPlayer.word;
+      display.gameClue.innerText = localPlayer.clue;
     });
 
     // Evento: Atualização de Votos
@@ -812,14 +869,14 @@
 
       if (data.wasImpostorCaught) {
         title = "Vitória dos Civis! 🏆";
-        desc = `O Impostor <strong>${data.impostorName}</strong> foi descoberto! Ele recebeu o maior número de votos (${data.maxVotes} voto(s)). Sua palavra era "${data.impostorWord}".`;
+        desc = `O Impostor <strong>${data.impostorName}</strong> foi descoberto! Ele recebeu o maior número de votos (${data.maxVotes} voto(s)).`;
         display.resultCard.className = "glass-panel p-5 rounded-2xl border-2 border-emerald-500/40 space-y-4 shadow-lg shadow-emerald-950/20";
       } else {
         title = "Vitória do Impostor! 😈";
         if (data.mostVoted.length > 0) {
-          desc = `Os Civis erraram! O mais votado foi <strong>${data.mostVoted.join(', ')}</strong> (${data.maxVotes} voto(s)), mas o verdadeiro Impostor era <strong>${data.impostorName}</strong> (Palavra: "${data.impostorWord}").`;
+          desc = `Os Civis erraram! O mais votado foi <strong>${data.mostVoted.join(', ')}</strong> (${data.maxVotes} voto(s)), mas o verdadeiro Impostor era <strong>${data.impostorName}</strong>.`;
         } else {
-          desc = `Os Civis não votaram em ninguém! O verdadeiro Impostor era <strong>${data.impostorName}</strong> (Palavra: "${data.impostorWord}").`;
+          desc = `Os Civis não votaram em ninguém! O verdadeiro Impostor era <strong>${data.impostorName}</strong>.`;
         }
         display.resultCard.className = "glass-panel p-5 rounded-2xl border-2 border-rose-500/40 space-y-4 shadow-lg shadow-rose-950/20";
       }

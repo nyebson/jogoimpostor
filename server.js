@@ -21,11 +21,9 @@ app.get('*', (req, res) => {
 });
 
 // Banco de dados em memória para as salas
-// Chave: Código de 4 caracteres (ex: 'X7K2')
-// Valor: Objeto da Sala
 const rooms = new Map();
 
-// Par de palavras secreta (Civil / Impostor)
+// 1. MODO: Palavra Secreta (Diferença Sutil)
 const WORD_PAIRS = [
   { civil: 'Avião', impostor: 'Helicóptero' },
   { civil: 'Cachorro', impostor: 'Gato' },
@@ -47,6 +45,58 @@ const WORD_PAIRS = [
   { civil: 'Médico', impostor: 'Enfermeiro' },
   { civil: 'Escola', impostor: 'Faculdade' },
   { civil: 'Supermercado', impostor: 'Shopping' }
+];
+
+// 2. MODO: Locais & Funções
+const LOCATIONS_DB = [
+  { location: 'Hospital', roles: ['Médico', 'Enfermeiro', 'Paciente', 'Cirurgião', 'Diretor'] },
+  { location: 'Aeroporto', roles: ['Piloto', 'Comissário', 'Passageiro', 'Segurança', 'Controlador de Voo'] },
+  { location: 'Escola', roles: ['Professor', 'Diretor', 'Aluno', 'Zelador', 'Bibliotecário'] },
+  { location: 'Restaurante', roles: ['Chef', 'Garçom', 'Cliente', 'Gerente', 'Lava-pratos'] },
+  { location: 'Delegacia', roles: ['Delegado', 'Investigador', 'Policial', 'Prisioneiro', 'Escrivão'] },
+  { location: 'Cinema', roles: ['Pipoqueiro', 'Espectador', 'Projetista', 'Faxineiro', 'Gerente'] },
+  { location: 'Espaço', roles: ['Comandante', 'Astronauta', 'Cientista', 'Turista', 'Médico de Voo'] },
+  { location: 'Academia', roles: ['Instrutor', 'Aluno', 'Recepcionista', 'Personal Trainer', 'Nutricionista'] },
+  { location: 'Circo', roles: ['Palhaço', 'Mágico', 'Trapezista', 'Espectador', 'Domador'] },
+  { location: 'Navio Pirata', roles: ['Capitão', 'Imediato', 'Marinheiro', 'Cozinheiro', 'Prisioneiro'] }
+];
+
+// 3. MODO: Categoria + Item
+const CATEGORIES_DB = [
+  { category: 'Frutas', item: 'Banana' },
+  { category: 'Frutas', item: 'Morango' },
+  { category: 'Animais', item: 'Leão' },
+  { category: 'Animais', item: 'Elefante' },
+  { category: 'Países', item: 'Brasil' },
+  { category: 'Países', item: 'Japão' },
+  { category: 'Esportes', item: 'Futebol' },
+  { category: 'Esportes', item: 'Tênis' },
+  { category: 'Comidas', item: 'Pizza' },
+  { category: 'Comidas', item: 'Hambúrguer' },
+  { category: 'Super-heróis', item: 'Batman' },
+  { category: 'Super-heróis', item: 'Homem-Aranha' },
+  { category: 'Instrumentos Musicais', item: 'Violão' },
+  { category: 'Instrumentos Musicais', item: 'Bateria' },
+  { category: 'Profissões', item: 'Médico' },
+  { category: 'Profissões', item: 'Bombeiro' }
+];
+
+// 4. MODO: Filmes & Séries
+const MOVIES_DB = [
+  { title: 'Batman: O Cavaleiro das Trevas', genre: 'Ação / Policial', year: '2008' },
+  { title: 'Titanic', genre: 'Drama / Romance', year: '1997' },
+  { title: 'Stranger Things', genre: 'Ficção Científica / Suspense', year: '2016' },
+  { title: 'Coringa', genre: 'Drama / Suspense', year: '2019' },
+  { title: 'Vingadores: Ultimato', genre: 'Ação / Ficção Científica', year: '2019' },
+  { title: 'La Casa de Papel', genre: 'Ação / Suspense', year: '2017' },
+  { title: 'Breaking Bad', genre: 'Drama / Policial', year: '2008' },
+  { title: 'Harry Potter e a Pedra Filosofal', genre: 'Fantasia / Aventura', year: '2001' },
+  { title: 'Interestelar', genre: 'Ficção Científica / Aventura', year: '2014' },
+  { title: 'Round 6', genre: 'Drama / Suspense', year: '2021' },
+  { title: 'Toy Story', genre: 'Animação / Aventura', year: '1995' },
+  { title: 'O Rei Leão', genre: 'Animação / Drama', year: '1994' },
+  { title: 'Matrix', genre: 'Ficção Científica / Ação', year: '1999' },
+  { title: 'Star Wars: Uma Nova Esperança', genre: 'Ficção Científica / Aventura', year: '1977' }
 ];
 
 // Helper para gerar um código de sala alfanumérico único de 4 caracteres
@@ -85,14 +135,18 @@ io.on('connection', (socket) => {
       const newRoom = {
         code: roomCode,
         state: 'lobby', // 'lobby' | 'jogando'
+        mode: 'palavra_secreta', // 'palavra_secreta' | 'locais_funcoes' | 'categoria_item' | 'filmes_series'
         wordPair: null,
+        votes: {},
+        votingRevealed: false,
         players: [
           {
             id: socket.id,
             name: playerName.trim(),
             isHost: true,
             role: null,
-            word: null
+            word: null,
+            clue: null
           }
         ]
       };
@@ -108,6 +162,7 @@ io.on('connection', (socket) => {
         room: {
           code: newRoom.code,
           state: newRoom.state,
+          mode: newRoom.mode,
           players: newRoom.players.map(p => ({ name: p.name, isHost: p.isHost }))
         }
       });
@@ -144,7 +199,8 @@ io.on('connection', (socket) => {
         name: playerName.trim(),
         isHost: false,
         role: null,
-        word: null
+        word: null,
+        clue: null
       };
 
       room.players.push(newPlayer);
@@ -158,6 +214,7 @@ io.on('connection', (socket) => {
         room: {
           code: room.code,
           state: room.state,
+          mode: room.mode,
           players: room.players.map(p => ({ name: p.name, isHost: p.isHost }))
         }
       });
@@ -166,12 +223,49 @@ io.on('connection', (socket) => {
       io.to(formattedCode).emit('sala_atualizada', {
         code: room.code,
         state: room.state,
+        mode: room.mode,
         players: room.players.map(p => ({ name: p.name, isHost: p.isHost }))
       });
 
     } catch (err) {
       console.error('[ERRO entrar_sala]', err);
       callback({ success: false, error: 'Erro interno ao entrar na sala.' });
+    }
+  });
+
+  // Evento: mudar_modo (Alteração de modo pelo Host)
+  socket.on('mudar_modo', (newMode, callback) => {
+    try {
+      const { room, player } = findRoomBySocketId(socket.id);
+      if (!room) {
+        return callback({ success: false, error: 'Você não está em nenhuma sala.' });
+      }
+      if (!player.isHost) {
+        return callback({ success: false, error: 'Apenas o host pode alterar o modo de jogo.' });
+      }
+      if (room.state !== 'lobby') {
+        return callback({ success: false, error: 'Não é possível alterar o modo com o jogo em andamento.' });
+      }
+
+      const validModes = ['palavra_secreta', 'locais_funcoes', 'categoria_item', 'filmes_series'];
+      if (!validModes.includes(newMode)) {
+        return callback({ success: false, error: 'Modo de jogo inválido.' });
+      }
+
+      room.mode = newMode;
+      console.log(`[MODO] Sala ${room.code} alterada para: ${newMode}`);
+
+      io.to(room.code).emit('sala_atualizada', {
+        code: room.code,
+        state: room.state,
+        mode: room.mode,
+        players: room.players.map(p => ({ name: p.name, isHost: p.isHost }))
+      });
+
+      callback({ success: true });
+    } catch (err) {
+      console.error('[ERRO mudar_modo]', err);
+      callback({ success: false, error: 'Erro interno ao alterar o modo.' });
     }
   });
 
@@ -196,36 +290,89 @@ io.on('connection', (socket) => {
         return callback({ success: false, error: 'O jogo já está em andamento.' });
       }
 
-      // Sorteia aleatoriamente um par de palavras
-      const randomPair = WORD_PAIRS[Math.floor(Math.random() * WORD_PAIRS.length)];
-      room.wordPair = randomPair;
-
-      // Sorteia aleatoriamente 1 jogador para ser o Impostor
       const impostorIndex = Math.floor(Math.random() * room.players.length);
 
-      // Distribui papéis e palavras secretas
-      room.players.forEach((p, idx) => {
-        if (idx === impostorIndex) {
-          p.role = 'Impostor';
-          p.word = randomPair.impostor;
-        } else {
-          p.role = 'Civil';
-          p.word = randomPair.civil;
-        }
-      });
+      // Distribuição assimétrica com dicas (Impostor sempre recebe uma dica útil)
+      if (room.mode === 'palavra_secreta') {
+        const randomPair = WORD_PAIRS[Math.floor(Math.random() * WORD_PAIRS.length)];
+        room.wordPair = randomPair;
+
+        room.players.forEach((p, idx) => {
+          if (idx === impostorIndex) {
+            p.role = 'Impostor';
+            p.word = randomPair.impostor;
+            p.clue = 'Você é o Impostor! Sua palavra é parecida com a dos Civis (é uma dica da categoria).';
+          } else {
+            p.role = 'Civil';
+            p.word = randomPair.civil;
+            p.clue = 'Você é um Civil. Tente descrever a palavra sem revelar.';
+          }
+        });
+      } 
+      else if (room.mode === 'locais_funcoes') {
+        const randomLoc = LOCATIONS_DB[Math.floor(Math.random() * LOCATIONS_DB.length)];
+        const shuffledRoles = [...randomLoc.roles].sort(() => Math.random() - 0.5);
+
+        room.players.forEach((p, idx) => {
+          if (idx === impostorIndex) {
+            p.role = 'Impostor';
+            p.word = randomLoc.location;
+            p.clue = `Você é o Impostor! Dica: Você sabe o local (${randomLoc.location}), mas não a função dos outros. Finja ser alguém lá!`;
+          } else {
+            const role = shuffledRoles[idx % shuffledRoles.length];
+            p.role = role;
+            p.word = randomLoc.location;
+            p.clue = `Local: ${randomLoc.location} | Sua Função: ${role}. Dê dicas sobre sua função!`;
+          }
+        });
+        room.wordPair = { civil: randomLoc.location, impostor: `${randomLoc.location} (Sem Função)` };
+      } 
+      else if (room.mode === 'categoria_item') {
+        const randomCat = CATEGORIES_DB[Math.floor(Math.random() * CATEGORIES_DB.length)];
+
+        room.players.forEach((p, idx) => {
+          if (idx === impostorIndex) {
+            p.role = 'Impostor';
+            p.word = randomCat.category;
+            p.clue = `Você é o Impostor! Dica: Você sabe apenas a categoria (${randomCat.category}), mas não o item. Tente descobri-lo!`;
+          } else {
+            p.role = 'Civil';
+            p.word = randomCat.item;
+            p.clue = `Categoria: ${randomCat.category} | Item: ${randomCat.item}.`;
+          }
+        });
+        room.wordPair = { civil: randomCat.item, impostor: randomCat.category };
+      } 
+      else if (room.mode === 'filmes_series') {
+        const randomMovie = MOVIES_DB[Math.floor(Math.random() * MOVIES_DB.length)];
+
+        room.players.forEach((p, idx) => {
+          if (idx === impostorIndex) {
+            p.role = 'Impostor';
+            p.word = `Gênero: ${randomMovie.genre} (${randomMovie.year})`;
+            p.clue = `Você é o Impostor! Dica: Você sabe o Gênero (${randomMovie.genre}) e o Ano (${randomMovie.year}), mas não o título!`;
+          } else {
+            p.role = 'Civil';
+            p.word = randomMovie.title;
+            p.clue = `Filme/Série: ${randomMovie.title} | Gênero: ${randomMovie.genre} | Ano: ${randomMovie.year}.`;
+          }
+        });
+        room.wordPair = { civil: randomMovie.title, impostor: `Gênero: ${randomMovie.genre} (${randomMovie.year})` };
+      }
 
       // Atualiza o estado da sala
       room.state = 'jogando';
       room.votes = {};
       room.votingRevealed = false;
 
-      console.log(`[JOGO_INICIADO] Sala ${room.code} iniciou. Impostor: ${room.players[impostorIndex].name}. Par: ${randomPair.civil} / ${randomPair.impostor}`);
+      console.log(`[JOGO_INICIADO] Sala ${room.code} (${room.mode}) iniciou. Impostor: ${room.players[impostorIndex].name}.`);
 
       // Envia as informações privadas para cada jogador individualmente
       room.players.forEach((p) => {
         io.to(p.id).emit('jogo_iniciado', {
           role: p.role,
-          word: p.word
+          word: p.word,
+          clue: p.clue
         });
       });
 
@@ -233,6 +380,7 @@ io.on('connection', (socket) => {
       io.to(room.code).emit('sala_atualizada', {
         code: room.code,
         state: room.state,
+        mode: room.mode,
         players: room.players.map(p => ({ name: p.name, isHost: p.isHost }))
       });
 
@@ -265,6 +413,7 @@ io.on('connection', (socket) => {
       room.players.forEach(p => {
         p.role = null;
         p.word = null;
+        p.clue = null;
       });
 
       console.log(`[REINICIAR] Sala ${room.code} voltou ao lobby.`);
@@ -273,6 +422,7 @@ io.on('connection', (socket) => {
       io.to(room.code).emit('sala_atualizada', {
         code: room.code,
         state: room.state,
+        mode: room.mode,
         players: room.players.map(p => ({ name: p.name, isHost: p.isHost }))
       });
 
@@ -365,8 +515,23 @@ io.on('connection', (socket) => {
 
       const impostor = room.players.find(p => p.role === 'Impostor');
       const impostorName = impostor ? impostor.name : '';
-      const impostorWord = impostor ? impostor.word : '';
-      const civilWord = room.wordPair ? room.wordPair.civil : '';
+      
+      let impostorWordToShow = '';
+      let civilWordToShow = '';
+
+      if (room.mode === 'palavra_secreta') {
+        impostorWordToShow = room.wordPair ? room.wordPair.impostor : '';
+        civilWordToShow = room.wordPair ? room.wordPair.civil : '';
+      } else if (room.mode === 'locais_funcoes') {
+        impostorWordToShow = 'Sabia apenas o Local';
+        civilWordToShow = room.wordPair ? room.wordPair.civil : '';
+      } else if (room.mode === 'categoria_item') {
+        impostorWordToShow = `Sabia apenas a Categoria: ${room.wordPair ? room.wordPair.impostor : ''}`;
+        civilWordToShow = room.wordPair ? room.wordPair.civil : '';
+      } else if (room.mode === 'filmes_series') {
+        impostorWordToShow = `Sabia apenas Gênero/Ano: ${room.wordPair ? room.wordPair.impostor : ''}`;
+        civilWordToShow = room.wordPair ? room.wordPair.civil : '';
+      }
 
       const wasImpostorCaught = mostVotedPlayers.includes(impostorName);
 
@@ -375,8 +540,8 @@ io.on('connection', (socket) => {
         mostVoted: mostVotedPlayers,
         maxVotes: maxVotes,
         impostorName: impostorName,
-        impostorWord: impostorWord,
-        civilWord: civilWord,
+        impostorWord: impostorWordToShow,
+        civilWord: civilWordToShow,
         wasImpostorCaught: wasImpostorCaught
       };
 
@@ -413,7 +578,6 @@ io.on('connection', (socket) => {
         }
 
         if (room.players.length === 0) {
-          // Se a sala ficou vazia, remove da memória
           rooms.delete(room.code);
           console.log(`[SALA] Sala ${room.code} removida da memória por ficar vazia.`);
         } else {
@@ -423,10 +587,7 @@ io.on('connection', (socket) => {
             console.log(`[HOST] Nova liderança atribuída para: ${room.players[0].name} na sala ${room.code}`);
           }
 
-          // Se o jogo estava rodando e sobrou menos que o mínimo (ou apenas sobrou pessoas sem sentido de continuar),
-          // o host pode voltar ao lobby. Mas por padrão, apenas atualizamos a lista de jogadores.
           if (room.state === 'jogando' && room.players.length < 3) {
-            // Volta automaticamente para o lobby caso fiquem menos de 3 jogadores no meio de uma partida em andamento
             room.state = 'lobby';
             room.wordPair = null;
             room.votes = {};
@@ -434,6 +595,7 @@ io.on('connection', (socket) => {
             room.players.forEach(p => {
               p.role = null;
               p.word = null;
+              p.clue = null;
             });
             console.log(`[SALA] Sala ${room.code} retornou ao lobby por falta de jogadores suficientes.`);
           }
@@ -442,6 +604,7 @@ io.on('connection', (socket) => {
           io.to(room.code).emit('sala_atualizada', {
             code: room.code,
             state: room.state,
+            mode: room.mode,
             players: room.players.map(p => ({ name: p.name, isHost: p.isHost }))
           });
         }
