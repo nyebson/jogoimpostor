@@ -539,12 +539,12 @@ io.on('connection', (socket) => {
           if (idx === impostorIndex) {
             p.role = 'Impostor';
             p.word = q.impostor;
-            p.clue = q.hint;
-            p.extraTag = q.variant === 'oposta' ? 'POLARIDADE OPOSTA' : 'PERGUNTA DIFERENTE';
+            p.clue = 'Responda com sinceridade em segredo! Só na revelação todos vão descobrir quem recebeu a pergunta diferente.';
+            p.extraTag = `TEMA: ${q.topic.toUpperCase()}`;
           } else {
             p.role = 'Civil';
             p.word = q.civil;
-            p.clue = 'Responda em segredo sem entregar demais. Depois, tente descobrir quem recebeu uma pergunta diferente!';
+            p.clue = 'Responda com sinceridade em segredo! Só na revelação todos vão descobrir quem recebeu a pergunta diferente.';
             p.extraTag = `TEMA: ${q.topic.toUpperCase()}`;
           }
         });
@@ -663,10 +663,12 @@ io.on('connection', (socket) => {
       );
 
       room.players.forEach(p => {
+        const isBlind = room.mode === 'pergunta_secreta';
         io.to(p.id).emit('jogo_iniciado', {
           mode: room.mode,
           phase: room.phase,
-          role: p.role,
+          blindMode: isBlind,
+          role: isBlind ? 'Participante' : p.role,
           word: p.word,
           clue: p.clue,
           extraTag: p.extraTag
@@ -681,7 +683,20 @@ io.on('connection', (socket) => {
     }
   });
 
-  // 5. Enviar resposta secreta (modo pergunta_secreta)
+function emitAnswersRevealed(room) {
+  room.players.forEach(p => {
+    const isImp = p.role === 'Impostor';
+    io.to(p.id).emit('respostas_reveladas', {
+      mainQuestion: room.roundData.civil,
+      answers: room.answers,
+      youAreImpostor: isImp,
+      yourQuestion: p.word,
+      impostorTip: isImp ? room.roundData.hint : null
+    });
+  });
+}
+
+// 5. Enviar resposta secreta (modo pergunta_secreta)
   socket.on('enviar_resposta', ({ answer }, callback) => {
     try {
       const { room, player } = findRoomBySocketId(socket.id);
@@ -703,10 +718,7 @@ io.on('connection', (socket) => {
       if (allAnswered) {
         room.answersRevealed = true;
         room.phase = 'debate';
-        io.to(room.code).emit('respostas_reveladas', {
-          mainQuestion: room.roundData.civil,
-          answers: room.answers
-        });
+        emitAnswersRevealed(room);
       }
 
       broadcastRoom(room);
@@ -725,10 +737,7 @@ io.on('connection', (socket) => {
     }
     room.answersRevealed = true;
     room.phase = 'debate';
-    io.to(room.code).emit('respostas_reveladas', {
-      mainQuestion: room.roundData.civil,
-      answers: room.answers
-    });
+    emitAnswersRevealed(room);
     broadcastRoom(room);
     if (callback) callback({ success: true });
   });

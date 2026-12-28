@@ -405,6 +405,10 @@
           <span class="text-[9px] font-black uppercase tracking-[0.2em] text-amber-300 block mb-1">Pergunta dos Inocentes</span>
           <p id="revealed-main-question" class="text-sm font-black text-white leading-snug">---</p>
         </div>
+        <div id="secret-impostor-reveal-banner" class="hidden rounded-xl p-2.5 bg-rose-500/15 border border-rose-500/40 text-center space-y-0.5">
+          <span class="text-[10px] font-black uppercase tracking-widest text-rose-300 block">🤫 Só você vê isto: você era o Impostor!</span>
+          <p id="secret-impostor-question-text" class="text-xs font-bold text-slate-200 leading-snug"></p>
+        </div>
         <div id="revealed-answers-grid" class="grid grid-cols-2 gap-2"></div>
         <p class="text-[11px] text-center text-slate-400 font-medium">
           Agora é hora da resenha: <strong class="text-amber-300">sustente a sua tese!</strong>
@@ -568,7 +572,7 @@
     const MODE_INFO = {
       pergunta_secreta: {
         label: '❓ Pergunta Secreta',
-        desc: 'Todos respondem em segredo. O Impostor recebe uma pergunta parecida ou de polaridade oposta + dica!'
+        desc: 'Ninguém sabe quem é o Impostor ao responder! Ele só descobre quando as lousas abrem e precisa sustentar a tese.'
       },
       impostor_desenho: {
         label: '🎨 Impostor pelo Desenho',
@@ -666,6 +670,8 @@
       btnForceRevealAnswers: document.getElementById('btn-force-reveal-answers'),
       panelRevealedAnswers: document.getElementById('panel-revealed-answers'),
       revealedMainQ: document.getElementById('revealed-main-question'),
+      secretImpostorBanner: document.getElementById('secret-impostor-reveal-banner'),
+      secretImpostorQuestion: document.getElementById('secret-impostor-question-text'),
       revealedGrid: document.getElementById('revealed-answers-grid'),
       // Desenho
       panelDrawing: document.getElementById('panel-drawing'),
@@ -1541,6 +1547,7 @@
           el.cardHidden.classList.remove('hidden');
           el.resultCard.classList.add('hidden');
           el.panelGuess.classList.add('hidden');
+          el.secretImpostorBanner.classList.add('hidden');
           el.btnRestart.classList.add('hidden');
           switchScreen('game');
         }
@@ -1556,12 +1563,16 @@
       localPlayer.word = data.word;
       localPlayer.clue = data.clue;
       localPlayer.extraTag = data.extraTag;
+      el.secretImpostorBanner.classList.add('hidden');
 
-      const isImpostor = data.role === 'Impostor';
-      el.roleBadge.textContent = data.role;
-      el.roleBadge.className = isImpostor
-        ? 'px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-widest bg-rose-500/20 text-rose-300 border border-rose-500/40 text-glow-rose'
-        : 'px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-widest bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-glow-emerald';
+      const isBlind = Boolean(data.blindMode);
+      const isImpostor = !isBlind && data.role === 'Impostor';
+      el.roleBadge.textContent = isBlind ? 'PERGUNTA SECRETA' : data.role;
+      el.roleBadge.className = isBlind
+        ? 'px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-widest bg-violet-500/20 text-violet-200 border border-violet-400/40'
+        : isImpostor
+          ? 'px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-widest bg-rose-500/20 text-rose-300 border border-rose-500/40 text-glow-rose'
+          : 'px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-widest bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-glow-emerald';
 
       if (data.extraTag) {
         el.extraTag.textContent = data.extraTag;
@@ -1581,9 +1592,24 @@
       playTone(440, 0.14, 'triangle', 0.06);
     });
 
-    socket.on('respostas_reveladas', () => {
+    socket.on('respostas_reveladas', (data) => {
       playWhistle();
-      showToast('Lousas reveladas! Agora sustente a sua tese!', 'info');
+      if (data && data.youAreImpostor) {
+        localPlayer.role = 'Impostor';
+        el.roleBadge.textContent = 'Impostor';
+        el.roleBadge.className = 'px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-widest bg-rose-500/20 text-rose-300 border border-rose-500/40 text-glow-rose';
+        el.secretImpostorQuestion.textContent = `Sua pergunta era: "${data.yourQuestion}". Disfarce e sustente a sua tese!`;
+        el.secretImpostorBanner.classList.remove('hidden');
+        showToast('🤫 Shhh! Você era o Impostor! Disfarce!', 'error');
+      } else {
+        if (data && data.mainQuestion) {
+          localPlayer.role = 'Civil';
+          el.roleBadge.textContent = 'Civil';
+          el.roleBadge.className = 'px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-widest bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-glow-emerald';
+        }
+        el.secretImpostorBanner.classList.add('hidden');
+        showToast('Lousas reveladas! Agora sustente a sua tese!', 'info');
+      }
     });
 
     socket.on('desenho_traco_novo', (stroke) => {
@@ -1631,6 +1657,9 @@
     socket.on('resultado_votacao', (data) => {
       clearInterval(countdownInterval);
       el.countdownOverlay.classList.add('hidden');
+      if (data.impostorName && data.impostorName === localPlayer.name) {
+        localPlayer.role = 'Impostor';
+      }
       voteState = {
         ...voteState,
         votingRevealed: true,
