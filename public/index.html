@@ -93,6 +93,76 @@
     <p class="text-sm text-slate-400 mt-4 font-medium">Quem será o Impostor?</p>
   </div>
 
+  <!-- Modal: Baralho da Galera & Gerador com IA -->
+  <div id="modal-deck" class="fixed inset-0 z-50 hidden bg-slate-950/85 backdrop-blur-md flex items-end sm:items-center justify-center p-3">
+    <div class="glass-panel w-full max-w-md max-h-[88vh] flex flex-col rounded-2xl border border-violet-500/40 shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800/80 bg-slate-950/60">
+        <div>
+          <h3 id="modal-deck-title" class="text-sm font-black text-white">🃏 Baralho da Galera &amp; IA</h3>
+          <p id="modal-deck-mode-label" class="text-[10px] font-bold text-amber-300 uppercase tracking-wider">Modo atual</p>
+        </div>
+        <button id="btn-close-deck-modal" type="button" class="p-1.5 rounded-lg bg-slate-900 text-slate-400 hover:text-white border border-slate-800">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Abas do Modal -->
+      <div class="grid grid-cols-2 gap-1.5 p-3 pb-0">
+        <button id="tab-custom-deck" type="button" class="text-xs font-black py-2 rounded-xl border border-slate-800 bg-slate-950 text-slate-300 transition-all">
+          🃏 Criar Carta
+        </button>
+        <button id="tab-ai-deck" type="button" class="text-xs font-black py-2 rounded-xl border border-slate-800 bg-slate-950 text-slate-300 transition-all">
+          ✨ Gerar com IA
+        </button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-4 custom-scroll">
+        <!-- Aba 1: Criar carta manual -->
+        <div id="view-custom-deck" class="space-y-3">
+          <p class="text-[11px] text-slate-400 leading-snug">
+            Cartas do <strong class="text-amber-300">Baralho da Galera</strong> saem primeiro nas próximas rodadas desse modo e ficam salvas no seu navegador!
+          </p>
+          <div id="custom-form-fields" class="space-y-2.5"></div>
+          <button id="btn-save-custom-card" type="button"
+            class="w-full py-3 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black text-xs active:scale-[0.98] transition-all">
+            + Adicionar à Fila da Sala
+          </button>
+        </div>
+
+        <!-- Aba 2: Gerador com IA (Gemini) -->
+        <div id="view-ai-deck" class="space-y-3 hidden">
+          <div id="ai-status-banner" class="rounded-xl p-2.5 text-[11px] leading-snug border"></div>
+          <div class="space-y-2">
+            <label for="input-ai-topic" class="block text-[10px] font-black uppercase tracking-wider text-slate-400">Tema das Cartas Inéditas</label>
+            <input type="text" id="input-ai-topic" maxlength="80" placeholder="Ex: Libertadores, Copa 2002, Animes, Série B..."
+              class="w-full bg-slate-950 border border-slate-800 focus:border-amber-400 rounded-xl py-2.5 px-3 text-sm text-white placeholder-slate-500 focus:outline-none font-semibold">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Quantidade:</span>
+              <div class="flex gap-1.5">
+                <button type="button" data-aicount="1" class="ai-count-btn text-[11px] font-black px-2.5 py-1 rounded-lg border border-slate-800 bg-slate-950 text-slate-300">1</button>
+                <button type="button" data-aicount="3" class="ai-count-btn text-[11px] font-black px-2.5 py-1 rounded-lg border border-slate-800 bg-slate-950 text-slate-300 theme-pill-active">3</button>
+                <button type="button" data-aicount="5" class="ai-count-btn text-[11px] font-black px-2.5 py-1 rounded-lg border border-slate-800 bg-slate-950 text-slate-300">5</button>
+              </div>
+            </div>
+            <button id="btn-generate-ai" type="button"
+              class="w-full py-3 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 disabled:opacity-50 text-white font-black text-xs active:scale-[0.98] transition-all flex items-center justify-center gap-1.5">
+              <span>✨ Gerar Rodadas Inéditas</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Fila de cartas cadastradas para o modo atual -->
+        <div class="space-y-2 pt-3 border-t border-slate-800/80">
+          <div class="flex items-center justify-between">
+            <span id="custom-queue-title" class="text-[10px] font-black uppercase tracking-wider text-slate-400">Na fila deste modo (0)</span>
+            <button id="btn-clear-custom-mode" type="button" class="text-[10px] font-bold text-rose-400 hover:text-rose-300">Limpar fila</button>
+          </div>
+          <div id="custom-queue-list" class="space-y-1.5 max-h-40 overflow-y-auto custom-scroll"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Background Decorativo (Roxo + Amarelo estilo Resenha) -->
   <div class="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
     <div class="absolute -top-40 -right-32 w-96 h-96 bg-violet-700/25 rounded-full blur-[120px]"></div>
@@ -303,6 +373,24 @@
             🏆 Pontos
           </div>
         </div>
+
+        <!-- Expansão Infinita: Baralho da Galera, IA & Memória entre dias (Host) -->
+        <div id="lobby-infinite-host" class="hidden space-y-2 pt-2 border-t border-slate-800/70">
+          <div class="grid grid-cols-2 gap-1.5">
+            <button id="btn-open-custom-deck" type="button" class="text-[11px] font-bold py-2 px-2.5 rounded-xl border border-violet-500/35 bg-violet-950/35 hover:bg-violet-900/45 text-violet-200 transition-all flex items-center justify-center gap-1">
+              <span>🃏 Galera</span>
+              <span id="lobby-custom-badge" class="text-[10px] bg-amber-400 text-slate-950 font-black px-1.5 rounded-full">0</span>
+            </button>
+            <button id="btn-open-ai-deck" type="button" class="text-[11px] font-bold py-2 px-2.5 rounded-xl border border-fuchsia-500/35 bg-fuchsia-950/30 hover:bg-fuchsia-900/45 text-fuchsia-200 transition-all flex items-center justify-center gap-1">
+              <span>✨ Gerar IA</span>
+            </button>
+          </div>
+          <div class="flex items-center justify-between text-[10px] text-slate-400 px-0.5">
+            <span id="lobby-history-info">🧠 Memória anti-repetição: 0 já jogadas</span>
+            <button id="btn-clear-history" type="button" class="font-bold text-slate-400 hover:text-amber-300 underline">Resetar</button>
+          </div>
+        </div>
+        <div id="lobby-custom-guest-info" class="hidden text-[10px] font-bold text-amber-300 bg-amber-400/10 border border-amber-400/25 rounded-xl px-2.5 py-1.5 text-center"></div>
       </div>
 
       <!-- Lista de Jogadores + Placar -->
@@ -341,6 +429,7 @@
         <div class="flex items-center gap-2 flex-wrap">
           <span id="game-round-badge" class="text-[10px] font-black uppercase tracking-widest text-amber-300 bg-amber-400/10 border border-amber-400/30 px-2.5 py-1 rounded-full">R1</span>
           <span id="game-mode-badge" class="text-[10px] font-black uppercase tracking-widest text-violet-200 bg-violet-900/50 border border-violet-500/30 px-2.5 py-1 rounded-full">Modo</span>
+          <span id="game-source-badge" class="hidden text-[10px] font-black uppercase tracking-widest text-fuchsia-200 bg-fuchsia-900/50 border border-fuchsia-400/40 px-2 py-1 rounded-full">✨ IA</span>
         </div>
         <!-- Timer de Debate -->
         <div class="flex items-center gap-1.5">
@@ -762,6 +851,29 @@
       scoringHost: document.getElementById('lobby-scoring-host'),
       scoringGuest: document.getElementById('lobby-scoring-guest'),
       livesCountWrap: document.getElementById('lobby-lives-count-wrap'),
+      infiniteHost: document.getElementById('lobby-infinite-host'),
+      btnOpenCustom: document.getElementById('btn-open-custom-deck'),
+      btnOpenAI: document.getElementById('btn-open-ai-deck'),
+      customBadge: document.getElementById('lobby-custom-badge'),
+      historyInfo: document.getElementById('lobby-history-info'),
+      btnClearHistory: document.getElementById('btn-clear-history'),
+      customGuestInfo: document.getElementById('lobby-custom-guest-info'),
+      // Modal Deck & IA
+      modalDeck: document.getElementById('modal-deck'),
+      modalDeckModeLabel: document.getElementById('modal-deck-mode-label'),
+      btnCloseDeck: document.getElementById('btn-close-deck-modal'),
+      tabCustom: document.getElementById('tab-custom-deck'),
+      tabAI: document.getElementById('tab-ai-deck'),
+      viewCustom: document.getElementById('view-custom-deck'),
+      viewAI: document.getElementById('view-ai-deck'),
+      customFields: document.getElementById('custom-form-fields'),
+      btnSaveCustom: document.getElementById('btn-save-custom-card'),
+      aiStatusBanner: document.getElementById('ai-status-banner'),
+      inputAITopic: document.getElementById('input-ai-topic'),
+      btnGenerateAI: document.getElementById('btn-generate-ai'),
+      customQueueTitle: document.getElementById('custom-queue-title'),
+      btnClearCustomMode: document.getElementById('btn-clear-custom-mode'),
+      customQueueList: document.getElementById('custom-queue-list'),
       btnResetScores: document.getElementById('btn-reset-scores'),
       playersList: document.getElementById('lobby-players-list'),
       btnStart: document.getElementById('btn-start-game'),
@@ -771,6 +883,7 @@
       // Game
       roundBadge: document.getElementById('game-round-badge'),
       modeBadge: document.getElementById('game-mode-badge'),
+      sourceBadge: document.getElementById('game-source-badge'),
       timerBox: document.getElementById('debate-timer-box'),
       timerDisplay: document.getElementById('debate-timer-display'),
       btnTimerToggle: document.getElementById('btn-timer-toggle'),
@@ -874,6 +987,26 @@
     let isDrawing = false;
     let currentStrokePoints = [];
     let hasDrawnOnce = false;
+    let hostCustomDecks = {};
+    let selectedAICount = 3;
+
+    const HISTORY_KEY = 'resenha_history_v1';
+    const CUSTOM_DECKS_KEY = 'resenha_custom_decks_v1';
+
+    function loadJSON(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (_) {
+        return fallback;
+      }
+    }
+    function saveJSON(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (_) {}
+    }
+    hostCustomDecks = loadJSON(CUSTOM_DECKS_KEY, {});
 
     const ctx = el.canvas.getContext('2d');
 
@@ -1094,9 +1227,15 @@
       }
       localStorage.setItem('undercover_nickname', name);
       localPlayer.name = name;
-      socket.emit('criar_sala', name, (res) => {
+      const usedHistory = loadJSON(HISTORY_KEY, {});
+      const savedDecks = loadJSON(CUSTOM_DECKS_KEY, {});
+      socket.emit('criar_sala', { playerName: name, usedHistory, customDecks: savedDecks }, (res) => {
         if (res.success) {
           currentRoom = res.room;
+          if (res.customDecks) {
+            hostCustomDecks = res.customDecks;
+            saveJSON(CUSTOM_DECKS_KEY, hostCustomDecks);
+          }
           updateLobbyUI();
           switchScreen('lobby');
           showToast('Sala criada! Mande o código para a galera.', 'success');
@@ -1210,6 +1349,214 @@
         if (res.success) {
           showToast(currentRoom && currentRoom.scoringMode === 'vidas' ? 'Vidas restauradas!' : 'Placar zerado!', 'success');
         }
+      });
+    });
+
+    // ==================== BARALHO DA GALERA, IA & HISTÓRICO ====================
+    const CUSTOM_FORM_SPECS = {
+      pergunta_secreta: [
+        { id: 'topic', label: 'Tema curto', placeholder: 'Ex: Amigos, Futebol, Churrasco' },
+        { id: 'civil', label: 'Pergunta dos Inocentes', placeholder: 'Ex: Quem do grupo joga melhor bola?' },
+        { id: 'impostor', label: 'Pergunta do Impostor (diferente ou oposta)', placeholder: 'Ex: Quem do grupo é o maior perna de pau?' }
+      ],
+      impostor_desenho: [
+        { id: 'word', label: 'Palavra para Desenhar', placeholder: 'Ex: CAVADINHA' },
+        { id: 'hint', label: 'Dica pro Impostor (sem entregar)', placeholder: 'Ex: Toque sutil por cima' }
+      ],
+      palavra_secreta: [
+        { id: 'civil', label: 'Palavra dos Civis', placeholder: 'Ex: Romário' },
+        { id: 'impostor', label: 'Palavra Parecida (Impostor)', placeholder: 'Ex: Bebeto' }
+      ],
+      locais_funcoes: [
+        { id: 'location', label: 'Nome do Local', placeholder: 'Ex: Pelada da Rua' },
+        { id: 'roles', label: 'Funções (separadas por vírgula, mín. 3)', placeholder: 'Dono da bola, Goleiro, Juiz, Gandula' }
+      ],
+      categoria_item: [
+        { id: 'category', label: 'Categoria (Dica do Impostor)', placeholder: 'Ex: Clubes Brasileiros' },
+        { id: 'item', label: 'Item Secreto (Civis)', placeholder: 'Ex: Fortaleza' }
+      ],
+      filmes_series: [
+        { id: 'title', label: 'Título do Filme / Série', placeholder: 'Ex: Tropa de Elite' },
+        { id: 'genre', label: 'Gênero (Dica)', placeholder: 'Ex: Ação / Drama' },
+        { id: 'year', label: 'Ano (Dica)', placeholder: 'Ex: 2007' }
+      ],
+      palavra_proibida: [
+        { id: 'category', label: 'Categoria', placeholder: 'Ex: Jogadores da Seleção' },
+        { id: 'correctDisplay', label: '✅ Palavra Correta (Vitória)', placeholder: 'Ex: Vinícius Jr' },
+        { id: 'forbiddenDisplay', label: '💣 Palavra Proibida (Elimina)', placeholder: 'Ex: Neymar' }
+      ],
+      melhor_letra: [
+        { id: 'prompt', label: 'Critério Divertido', placeholder: 'Ex: Maior bagre que já vestiu a camisa 10' }
+      ]
+    };
+
+    function formatCustomCardPreview(mode, c) {
+      if (!c) return '---';
+      switch (mode) {
+        case 'pergunta_secreta': return `${c.civil} / Imp: ${c.impostor}`;
+        case 'impostor_desenho': return `${c.word} (Dica: ${c.hint})`;
+        case 'palavra_secreta': return `${c.civil} ↔ ${c.impostor}`;
+        case 'locais_funcoes': return `${c.location} (${(c.roles || []).length} funções)`;
+        case 'categoria_item': return `${c.category}: ${c.item}`;
+        case 'filmes_series': return `${c.title} (${c.genre}, ${c.year})`;
+        case 'palavra_proibida': return `${c.category} [✅ ${c.correctDisplay} | 💣 ${c.forbiddenDisplay}]`;
+        case 'melhor_letra': return c.prompt;
+        default: return 'Carta personalizada';
+      }
+    }
+
+    function setDeckTab(tab) {
+      const isAI = tab === 'ai';
+      el.viewCustom.classList.toggle('hidden', isAI);
+      el.viewAI.classList.toggle('hidden', !isAI);
+      el.tabCustom.classList.toggle('theme-pill-active', !isAI);
+      el.tabAI.classList.toggle('theme-pill-active', isAI);
+    }
+
+    function renderDeckModal() {
+      if (!currentRoom) return;
+      const mode = currentRoom.mode;
+      const mInfo = MODE_INFO[mode] || {};
+      el.modalDeckModeLabel.textContent = mInfo.label || mode;
+
+      // Renderiza campos do formulário para o modo atual
+      const specs = CUSTOM_FORM_SPECS[mode] || [];
+      el.customFields.innerHTML = specs.map(f => `
+        <div class="space-y-1">
+          <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400">${escapeHtml(f.label)}</label>
+          <input type="text" data-custom-field="${escapeHtml(f.id)}" placeholder="${escapeHtml(f.placeholder)}"
+            class="custom-field-input w-full bg-slate-950 border border-slate-800 focus:border-amber-400 rounded-xl py-2.5 px-3 text-xs text-white placeholder-slate-500 focus:outline-none font-semibold">
+        </div>
+      `).join('');
+
+      // Status da IA
+      if (currentRoom.aiEnabled) {
+        el.aiStatusBanner.className = 'rounded-xl p-2.5 text-[11px] leading-snug border bg-emerald-500/10 border-emerald-500/35 text-emerald-200';
+        el.aiStatusBanner.innerHTML = '✅ <strong>IA Gemini conectada!</strong> Digite qualquer tema para gerar cartas inéditas direto na fila deste modo.';
+        el.btnGenerateAI.removeAttribute('disabled');
+      } else {
+        el.aiStatusBanner.className = 'rounded-xl p-2.5 text-[11px] leading-snug border bg-amber-400/10 border-amber-400/35 text-amber-200';
+        el.aiStatusBanner.innerHTML = '🔑 <strong>Falta ativar a chave gratuita:</strong> no painel do <strong>Render → Environment</strong>, adicione <code>GEMINI_API_KEY</code> (gerada grátis no Google AI Studio) e salve.';
+        el.btnGenerateAI.removeAttribute('disabled');
+      }
+
+      // Fila atual do modo
+      const queue = (hostCustomDecks && hostCustomDecks[mode]) || [];
+      el.customQueueTitle.textContent = `Na fila deste modo (${queue.length})`;
+      el.customQueueList.innerHTML = queue.length === 0
+        ? '<p class="text-[11px] text-slate-500 italic">Nenhuma carta na fila — vai usar o banco padrão (545+ cartas).</p>'
+        : queue.map((card, idx) => `
+            <div class="flex items-center justify-between gap-2 bg-slate-950/90 border border-slate-800 rounded-xl px-2.5 py-2 text-[11px]">
+              <div class="min-w-0 text-slate-200 font-semibold leading-snug">
+                <span class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded mr-1 ${card.ai ? 'bg-fuchsia-500/20 text-fuchsia-300' : 'bg-amber-400/20 text-amber-300'}">${card.ai ? '✨ IA' : '🃏 Galera'}</span>
+                ${escapeHtml(formatCustomCardPreview(mode, card))}
+              </div>
+              <button type="button" data-remove-idx="${idx}" class="remove-custom-btn shrink-0 text-rose-400 hover:text-rose-300 font-black px-1.5 py-0.5">✕</button>
+            </div>
+          `).join('');
+
+      el.customQueueList.querySelectorAll('.remove-custom-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const index = Number(btn.dataset.removeIdx);
+          socket.emit('remover_carta_custom', { mode, index }, (res) => {
+            if (res && res.success) {
+              hostCustomDecks = res.customDecks || hostCustomDecks;
+              saveJSON(CUSTOM_DECKS_KEY, hostCustomDecks);
+              renderDeckModal();
+            }
+          });
+        });
+      });
+
+      lucide.createIcons();
+    }
+
+    el.btnOpenCustom.addEventListener('click', () => {
+      setDeckTab('custom');
+      renderDeckModal();
+      el.modalDeck.classList.remove('hidden');
+    });
+    el.btnOpenAI.addEventListener('click', () => {
+      setDeckTab('ai');
+      renderDeckModal();
+      el.modalDeck.classList.remove('hidden');
+    });
+    el.btnCloseDeck.addEventListener('click', () => el.modalDeck.classList.add('hidden'));
+    el.tabCustom.addEventListener('click', () => setDeckTab('custom'));
+    el.tabAI.addEventListener('click', () => setDeckTab('ai'));
+
+    document.querySelectorAll('.ai-count-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedAICount = Number(btn.dataset.aicount) || 3;
+        document.querySelectorAll('.ai-count-btn').forEach(b => {
+          b.classList.toggle('theme-pill-active', b === btn);
+        });
+      });
+    });
+
+    el.btnSaveCustom.addEventListener('click', () => {
+      if (!currentRoom || !localPlayer.isHost) return;
+      const mode = currentRoom.mode;
+      const card = {};
+      el.customFields.querySelectorAll('.custom-field-input').forEach(inp => {
+        const key = inp.dataset.customField;
+        const val = inp.value.trim();
+        if (key === 'roles') {
+          card.roles = val.split(',').map(x => x.trim()).filter(Boolean);
+        } else {
+          card[key] = val;
+        }
+      });
+
+      socket.emit('adicionar_carta_custom', { mode, card }, (res) => {
+        if (res.success) {
+          hostCustomDecks = res.customDecks || hostCustomDecks;
+          saveJSON(CUSTOM_DECKS_KEY, hostCustomDecks);
+          renderDeckModal();
+          showToast('Carta adicionada na fila do Baralho da Galera!', 'success');
+        } else {
+          showToast(res.error, 'error');
+        }
+      });
+    });
+
+    el.btnClearCustomMode.addEventListener('click', () => {
+      if (!currentRoom || !localPlayer.isHost) return;
+      socket.emit('limpar_custom', { mode: currentRoom.mode }, (res) => {
+        if (res && res.success) {
+          hostCustomDecks = res.customDecks || hostCustomDecks;
+          saveJSON(CUSTOM_DECKS_KEY, hostCustomDecks);
+          renderDeckModal();
+          showToast('Fila limpa!', 'info');
+        }
+      });
+    });
+
+    el.btnGenerateAI.addEventListener('click', () => {
+      if (!currentRoom || !localPlayer.isHost) return;
+      const topic = el.inputAITopic.value.trim() || 'Futebol Brasileiro e Mundial';
+      el.btnGenerateAI.setAttribute('disabled', 'true');
+      el.btnGenerateAI.innerHTML = '<span>⏳ Gerando com IA...</span>';
+
+      socket.emit('gerar_carta_ia', { mode: currentRoom.mode, topic, count: selectedAICount }, (res) => {
+        el.btnGenerateAI.removeAttribute('disabled');
+        el.btnGenerateAI.innerHTML = '<span>✨ Gerar Rodadas Inéditas</span>';
+        if (res.success) {
+          hostCustomDecks = res.customDecks || hostCustomDecks;
+          saveJSON(CUSTOM_DECKS_KEY, hostCustomDecks);
+          renderDeckModal();
+          showToast(`✨ ${res.added} rodada(s) inédita(s) criada(s) na fila!`, 'success');
+        } else {
+          showToast(res.error, 'error');
+        }
+      });
+    });
+
+    el.btnClearHistory.addEventListener('click', () => {
+      if (!localPlayer.isHost) return;
+      saveJSON(HISTORY_KEY, {});
+      socket.emit('limpar_historico', (res) => {
+        if (res && res.success) showToast('Histórico anti-repetição resetado!', 'success');
       });
     });
 
@@ -1395,6 +1742,10 @@
 
         el.btnResetScores.textContent = isLives ? 'Resetar Vidas' : 'Zerar Placar';
         el.btnResetScores.classList.remove('hidden');
+        el.infiniteHost.classList.remove('hidden');
+        el.customGuestInfo.classList.add('hidden');
+        el.customBadge.textContent = String(currentRoom.customDeckCount || 0);
+        el.historyInfo.textContent = `🧠 Memória anti-repetição: ${currentRoom.historyCount || 0} já jogadas`;
         el.btnStart.classList.remove('hidden');
         el.waitMsg.classList.add('hidden');
 
@@ -1423,6 +1774,13 @@
         el.livesCountWrap.classList.add('hidden');
         el.scoringGuest.classList.remove('hidden');
         el.scoringGuest.textContent = isLives ? `❤️ Vidas (${maxLives}❤️)` : '🏆 Pontos';
+        el.infiniteHost.classList.add('hidden');
+        if ((currentRoom.customDeckCount || 0) > 0) {
+          el.customGuestInfo.classList.remove('hidden');
+          el.customGuestInfo.textContent = `🃏 ${currentRoom.customDeckCount} carta(s) do Baralho da Galera / IA na fila!`;
+        } else {
+          el.customGuestInfo.classList.add('hidden');
+        }
         el.btnResetScores.classList.add('hidden');
         el.btnStart.classList.add('hidden');
         el.waitMsg.classList.remove('hidden');
@@ -1474,6 +1832,17 @@
       el.roundBadge.textContent = `R${currentRoom.roundNumber || 1}`;
       const mInfo = MODE_INFO[currentRoom.mode];
       el.modeBadge.textContent = mInfo ? mInfo.label : currentRoom.mode;
+      if (currentRoom.isAiRound) {
+        el.sourceBadge.textContent = '✨ IA';
+        el.sourceBadge.className = 'text-[10px] font-black uppercase tracking-widest text-fuchsia-200 bg-fuchsia-900/50 border border-fuchsia-400/40 px-2 py-1 rounded-full';
+        el.sourceBadge.classList.remove('hidden');
+      } else if (currentRoom.isCustomRound) {
+        el.sourceBadge.textContent = '🃏 Galera';
+        el.sourceBadge.className = 'text-[10px] font-black uppercase tracking-widest text-amber-200 bg-amber-500/20 border border-amber-400/40 px-2 py-1 rounded-full';
+        el.sourceBadge.classList.remove('hidden');
+      } else {
+        el.sourceBadge.classList.add('hidden');
+      }
 
       const isParty = currentRoom.mode === 'palavra_proibida' || currentRoom.mode === 'melhor_letra';
       el.gameCard.classList.toggle('hidden', isParty);
@@ -2085,6 +2454,22 @@
 
     socket.on('aviso_sala', ({ message }) => {
       showToast(message, 'error');
+    });
+
+    socket.on('carta_usada', ({ mode, key, reset }) => {
+      const hist = loadJSON(HISTORY_KEY, {});
+      if (reset || !Array.isArray(hist[mode])) hist[mode] = [];
+      if (key && !hist[mode].includes(key)) hist[mode].push(key);
+      saveJSON(HISTORY_KEY, hist);
+    });
+
+    socket.on('custom_decks_atualizados', ({ customDecks }) => {
+      if (!customDecks) return;
+      hostCustomDecks = customDecks;
+      saveJSON(CUSTOM_DECKS_KEY, hostCustomDecks);
+      if (!el.modalDeck.classList.contains('hidden')) {
+        renderDeckModal();
+      }
     });
 
     socket.on('disconnect', () => {

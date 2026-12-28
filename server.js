@@ -14,6 +14,11 @@ const {
   pickByTheme,
   keyOfItem
 } = require('./data/content');
+const {
+  isAIConfigured,
+  generateCardsWithGemini,
+  sanitizeCard
+} = require('./data/aiGenerator');
 
 const app = express();
 const server = http.createServer(app);
@@ -126,6 +131,12 @@ function serializeRoom(room) {
     scoringMode: room.scoringMode,
     startingLives: room.startingLives,
     roundNumber: room.roundNumber,
+    aiEnabled: isAIConfigured(),
+    customDeckCount: (room.customDecks[room.mode] || []).length,
+    customDeckCounts: Object.fromEntries(VALID_MODES.map(m => [m, (room.customDecks[m] || []).length])),
+    historyCount: room.usedKeysByMode[room.mode] ? room.usedKeysByMode[room.mode].size : 0,
+    isCustomRound: Boolean(room.roundData && room.roundData.custom),
+    isAiRound: Boolean(room.roundData && room.roundData.ai),
     speakingOrder: room.speakingOrder,
     timer: room.timer,
     answersRevealed: room.answersRevealed,
@@ -180,6 +191,14 @@ function broadcastRoom(room) {
   io.to(room.code).emit('sala_atualizada', serializeRoom(room));
 }
 
+function sendCustomDecksToHost(room) {
+  const host = room.players.find(p => p.isHost);
+  if (!host) return;
+  io.to(host.id).emit('custom_decks_atualizados', {
+    customDecks: room.customDecks
+  });
+}
+
 function broadcastVotes(room) {
   io.to(room.code).emit('votos_atualizados', {
     secretVoting: room.secretVoting,
@@ -208,18 +227,34 @@ function clearCountdownTimer(room) {
   }
 }
 
-// Sorteia carta inédita daquele modo/tema e só reinicia o baralho quando esgotar todas
+// Sorteia carta: prioriza fila do Baralho da Galera/IA; senão pega carta inédita do banco padrão
 function drawCard(room, mode, list) {
   if (!room.usedKeysByMode[mode]) {
     room.usedKeysByMode[mode] = new Set();
   }
   const usedSet = room.usedKeysByMode[mode];
+
+  // 1. Prioriza cartas cadastradas no Baralho da Galera ou geradas pela IA
+  const customQueue = room.customDecks[mode];
+  if (Array.isArray(customQueue) && customQueue.length > 0) {
+    const customItem = customQueue.shift();
+    sendCustomDecksToHost(room);
+    return customItem;
+  }
+
+  // 2. Sorteia do banco padrão evitando repetir até esgotar todas as cartas do tema/modo
   const { item, exhausted } = pickByTheme(list, room.theme, usedSet);
   if (exhausted) {
     usedSet.clear();
   }
   const key = keyOfItem(item);
-  if (key) usedSet.add(key);
+  if (key) {
+    usedSet.add(key);
+    const host = room.players.find(p => p.isHost);
+    if (host) {
+      io.to(host.id).emit('carta_usada', { mode, key, reset: exhausted });
+    }
+  }
   return item;
 }
 
@@ -421,12 +456,43 @@ function finishVotingReveal(room) {
 io.on('connection', (socket) => {
   console.log(`[CONEXÃO] Novo socket conectado: ${socket.id}`);
 
-  // 1. Criar sala
-  socket.on('criar_sala', (playerName, callback) => {
+  // 1. Criar sala (aceita string ou objeto { playerName, usedHistory, customDecks })
+  socket.on('criar_sala', (payload, callback) => {
     try {
-      const name = (playerName || '').trim().slice(0, 18);
+      const rawName = typeof payload === 'string' ? payload : (payload && payload.playerName);
+      const name = (rawName || '').trim().slice(0, 18);
       if (!name) {
         return callback({ success: false, error: 'Nome do jogador é obrigatório.' });
+      }
+
+      // Carrega histórico entre dias salvo no navegador do Host
+      const usedKeysByMode = {};
+      if (payload && payload.usedHistory && typeof payload.usedHistory === 'object') {
+        VALID_MODES.forEach(m => {
+          const arr = payload.usedHistory[m];
+          if (Array.isArray(arr)) {
+            usedKeysByMode[m] = new Set(arr.filter(x => typeof x === 'string').slice(-600));
+          }
+        });
+      }
+
+      // Carrega Baralho da Galera salvo no navegador do Host
+      const customDecks = {};
+      VALID_MODES.forEach(m => { customDecks[m] = []; });
+      if (payload && payload.customDecks && typeof payload.customDecks === 'object') {
+        VALID_MODES.forEach(m => {
+          const arr = payload.customDecks[m];
+          if (Array.isArray(arr)) {
+            customDecks[m] = arr
+              .slice(0, 50)
+              .map(item => {
+                const clean = sanitizeCard(m, item);
+                if (clean) clean.ai = Boolean(item && item.ai);
+                return clean;
+              })
+              .filter(Boolean);
+          }
+        });
       }
 
       const roomCode = generateRoomCode();
@@ -441,7 +507,8 @@ io.on('connection', (socket) => {
         scoringMode: 'pontos',    // 'pontos' | 'vidas'
         startingLives: DEFAULT_LIVES,
         roundNumber: 0,
-        usedKeysByMode: {},
+        usedKeysByMode,
+        customDecks,
         roundData: null,
         speakingOrder: [],
         answers: {},
@@ -480,7 +547,7 @@ io.on('connection', (socket) => {
       socket.join(roomCode);
 
       console.log(`[CRIAR] Sala ${roomCode} criada por ${name} (${socket.id})`);
-      callback({ success: true, room: serializeRoom(newRoom) });
+      callback({ success: true, room: serializeRoom(newRoom), customDecks: newRoom.customDecks });
     } catch (err) {
       console.error('[ERRO criar_sala]', err);
       callback({ success: false, error: 'Erro interno ao criar sala.' });
@@ -612,6 +679,109 @@ io.on('connection', (socket) => {
     });
     broadcastRoom(room);
     if (callback) callback({ success: true });
+  });
+
+  // Limpar histórico de cartas já usadas na sala (Host)
+  socket.on('limpar_historico', (callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || !player.isHost) {
+      return callback && callback({ success: false, error: 'Apenas o host pode limpar o histórico.' });
+    }
+    room.usedKeysByMode = {};
+    broadcastRoom(room);
+    if (callback) callback({ success: true });
+  });
+
+  // Baralho da Galera: adicionar carta personalizada na fila do modo
+  socket.on('adicionar_carta_custom', ({ mode, card }, callback) => {
+    try {
+      const { room, player } = findRoomBySocketId(socket.id);
+      if (!room || !player.isHost) {
+        return callback({ success: false, error: 'Apenas o host pode editar o Baralho da Galera.' });
+      }
+      const targetMode = VALID_MODES.includes(mode) ? mode : room.mode;
+      const clean = sanitizeCard(targetMode, card);
+      if (!clean) {
+        return callback({ success: false, error: 'Preencha todos os campos corretamente (valores diferentes).' });
+      }
+      clean.ai = false;
+      if (!room.customDecks[targetMode]) room.customDecks[targetMode] = [];
+      if (room.customDecks[targetMode].length >= 50) {
+        return callback({ success: false, error: 'Limite de 50 cartas personalizadas neste modo.' });
+      }
+      room.customDecks[targetMode].push(clean);
+      sendCustomDecksToHost(room);
+      broadcastRoom(room);
+      callback({ success: true, customDecks: room.customDecks });
+    } catch (err) {
+      console.error('[ERRO adicionar_carta_custom]', err);
+      callback({ success: false, error: 'Erro ao adicionar carta.' });
+    }
+  });
+
+  socket.on('remover_carta_custom', ({ mode, index }, callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || !player.isHost) {
+      return callback && callback({ success: false, error: 'Apenas o host pode remover cartas.' });
+    }
+    const list = room.customDecks[mode];
+    if (Array.isArray(list) && index >= 0 && index < list.length) {
+      list.splice(index, 1);
+      sendCustomDecksToHost(room);
+      broadcastRoom(room);
+    }
+    if (callback) callback({ success: true, customDecks: room.customDecks });
+  });
+
+  socket.on('limpar_custom', ({ mode } = {}, callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || !player.isHost) {
+      return callback && callback({ success: false, error: 'Apenas o host pode limpar o baralho.' });
+    }
+    if (mode && VALID_MODES.includes(mode)) {
+      room.customDecks[mode] = [];
+    } else {
+      VALID_MODES.forEach(m => { room.customDecks[m] = []; });
+    }
+    sendCustomDecksToHost(room);
+    broadcastRoom(room);
+    if (callback) callback({ success: true, customDecks: room.customDecks });
+  });
+
+  // Gerador com IA (Gemini API) — cria cartas inéditas sobre qualquer tema e coloca na fila!
+  socket.on('gerar_carta_ia', async ({ mode, topic, count }, callback) => {
+    try {
+      const { room, player } = findRoomBySocketId(socket.id);
+      if (!room || !player.isHost) {
+        return callback({ success: false, error: 'Apenas o host pode gerar cartas com IA.' });
+      }
+      if (!isAIConfigured()) {
+        return callback({
+          success: false,
+          notConfigured: true,
+          error: 'Configure a variável GEMINI_API_KEY no Render (ou ambiente local) para ativar a IA.'
+        });
+      }
+      const targetMode = VALID_MODES.includes(mode) ? mode : room.mode;
+      const generated = await generateCardsWithGemini({
+        mode: targetMode,
+        topic: topic || 'Futebol Brasileiro e Mundial',
+        count: Math.min(5, Math.max(1, Number(count) || 3))
+      });
+
+      if (!room.customDecks[targetMode]) room.customDecks[targetMode] = [];
+      const space = Math.max(0, 50 - room.customDecks[targetMode].length);
+      const toAdd = generated.slice(0, space);
+      room.customDecks[targetMode].push(...toAdd);
+
+      console.log(`[IA] Sala ${room.code} gerou ${toAdd.length} carta(s) para ${targetMode} (tema: ${topic || 'Futebol'})`);
+      sendCustomDecksToHost(room);
+      broadcastRoom(room);
+      callback({ success: true, added: toAdd.length, customDecks: room.customDecks });
+    } catch (err) {
+      console.error('[ERRO gerar_carta_ia]', err);
+      callback({ success: false, error: err.message || 'Erro ao gerar cartas com IA.' });
+    }
   });
 
   // 4. Iniciar jogo
@@ -1432,6 +1602,7 @@ function emitAnswersRevealed(room) {
 
       if (player.isHost) {
         room.players[0].isHost = true;
+        sendCustomDecksToHost(room);
         console.log(`[HOST] Novo host na sala ${room.code}: ${room.players[0].name}`);
       }
 
