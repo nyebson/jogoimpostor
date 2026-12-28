@@ -246,6 +246,8 @@
             <option value="locais_funcoes">🏟️ Locais &amp; Funções</option>
             <option value="categoria_item">📂 Categoria + Item</option>
             <option value="filmes_series">🎬 Filmes &amp; Séries</option>
+            <option value="palavra_proibida">🚫 Palavra Proibida! (Campo Minado)</option>
+            <option value="melhor_letra">🔠 Melhor por Letra! (Eu Tenho!)</option>
           </select>
           <div id="lobby-mode-display" class="text-sm font-bold text-violet-200 bg-violet-950/35 py-2.5 px-3 rounded-xl border border-violet-500/20 flex items-center gap-2">
             <i data-lucide="gamepad-2" class="w-4 h-4 shrink-0 text-amber-300"></i>
@@ -445,10 +447,88 @@
         </button>
       </div>
 
+      <!-- ===== MODO DEDICADO: PALAVRA PROIBIDA! ===== -->
+      <div id="panel-forbidden" class="glass-panel p-4 rounded-2xl space-y-3.5 border border-violet-500/35 hidden">
+        <div class="bg-gradient-to-r from-violet-950/90 to-indigo-950/90 border border-amber-400/40 rounded-xl p-3.5 text-center space-y-1">
+          <span class="text-[9px] font-black uppercase tracking-[0.22em] text-amber-300 block">Categoria da Rodada</span>
+          <p id="forb-category" class="text-base font-black text-white leading-snug">---</p>
+        </div>
+
+        <!-- Cartas Secretas ? -->
+        <div class="grid grid-cols-2 gap-2.5 text-center">
+          <div id="forb-card-correct" class="bg-emerald-500/10 border-2 border-emerald-500/40 rounded-xl p-3 space-y-1">
+            <span class="text-[9px] font-black uppercase tracking-widest text-emerald-300 block">✅ Correta (+3 pts)</span>
+            <span id="forb-correct-text" class="text-lg font-black text-emerald-200 block">?</span>
+          </div>
+          <div id="forb-card-forbidden" class="bg-rose-500/10 border-2 border-rose-500/40 rounded-xl p-3 space-y-1">
+            <span class="text-[9px] font-black uppercase tracking-widest text-rose-300 block">💣 Proibida (Perde!)</span>
+            <span id="forb-forbidden-text" class="text-lg font-black text-rose-200 block">?</span>
+          </div>
+        </div>
+
+        <!-- Turno + Input -->
+        <div id="forb-turn-area" class="space-y-2.5">
+          <div id="forb-turn-label" class="text-center text-xs font-black text-amber-300 py-1.5 px-3 rounded-xl bg-slate-950/80 border border-slate-800">
+            Aguardando vez...
+          </div>
+          <div id="forb-input-row" class="flex gap-2 hidden">
+            <input type="text" id="input-forb-word" maxlength="40" placeholder="Digite sua resposta..."
+              class="flex-1 bg-slate-950 border border-amber-400/60 focus:border-amber-400 rounded-xl py-3 px-3 text-sm text-white placeholder-slate-500 focus:outline-none font-bold">
+            <button id="btn-forb-send" type="button" class="px-4 py-3 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black text-xs active:scale-95 shrink-0">
+              Falar!
+            </button>
+          </div>
+          <div class="flex gap-2 justify-end">
+            <button id="btn-forb-skip" type="button" class="hidden text-[10px] font-bold px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 hover:text-white">Pular vez</button>
+            <button id="btn-forb-end" type="button" class="hidden text-[10px] font-bold px-2.5 py-1.5 rounded-lg bg-slate-900 border border-rose-500/40 text-rose-300 hover:text-rose-200">Encerrar &amp; Revelar</button>
+          </div>
+        </div>
+
+        <!-- Palavras já faladas -->
+        <div class="space-y-1.5">
+          <span class="text-[10px] font-black uppercase tracking-wider text-slate-400 block">Palavras faladas</span>
+          <div id="forb-spoken-list" class="flex flex-wrap gap-1.5 min-h-[28px]"></div>
+        </div>
+      </div>
+
+      <!-- ===== MODO DEDICADO: MELHOR POR LETRA! ===== -->
+      <div id="panel-letter" class="glass-panel p-4 rounded-2xl space-y-3.5 border border-amber-400/35 hidden">
+        <div class="flex items-center gap-3 bg-gradient-to-r from-violet-950/90 to-indigo-950/90 border border-amber-400/40 rounded-xl p-3">
+          <div id="letter-big" class="w-16 h-16 rounded-2xl bg-amber-400 text-slate-950 font-black text-4xl flex items-center justify-center shadow-lg shrink-0">?</div>
+          <div class="min-w-0 space-y-0.5">
+            <span class="text-[9px] font-black uppercase tracking-[0.2em] text-amber-300 block">Melhor por Letra!</span>
+            <p id="letter-prompt" class="text-sm font-black text-white leading-snug">---</p>
+          </div>
+        </div>
+
+        <div id="letter-input-area" class="space-y-2">
+          <div class="flex gap-2">
+            <input type="text" id="input-letter-word" maxlength="45" placeholder="Comece com a letra..."
+              class="flex-1 bg-slate-950 border border-slate-800 focus:border-amber-400 rounded-xl py-3 px-3 text-sm text-white placeholder-slate-500 focus:outline-none font-bold">
+            <button id="btn-letter-send" type="button" class="px-3.5 py-3 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black text-xs active:scale-95 shrink-0">
+              Eu tenho! 🔒
+            </button>
+          </div>
+        </div>
+
+        <div id="letter-sent-msg" class="hidden text-center py-2 px-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs font-bold text-emerald-300">
+          Resposta travada! Aguardando os outros jogadores...
+        </div>
+
+        <div class="space-y-1.5">
+          <span class="text-[10px] font-black uppercase tracking-wider text-slate-400 block">Respostas travadas</span>
+          <div id="letter-entries-list" class="grid grid-cols-1 gap-1.5"></div>
+        </div>
+
+        <button id="btn-letter-to-vote" type="button" class="hidden w-full bg-slate-900 hover:bg-slate-800 border border-amber-400/40 text-amber-300 text-xs font-black py-2.5 rounded-xl">
+          Ir para Votação (Host)
+        </button>
+      </div>
+
       <!-- ===== PAINEL DE VOTAÇÃO ===== -->
       <div id="game-voting-panel" class="glass-panel p-4 rounded-2xl space-y-3">
         <div class="flex items-center justify-between">
-          <h3 class="text-xs font-black uppercase tracking-wider text-slate-300">Quem é o Impostor?</h3>
+          <h3 id="voting-title" class="text-xs font-black uppercase tracking-wider text-slate-300">Quem é o Impostor?</h3>
           <span id="voting-status-badge" class="bg-violet-500/15 text-violet-300 border border-violet-500/30 text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full">Secreta</span>
         </div>
 
@@ -482,13 +562,13 @@
 
         <div id="result-guess-banner" class="hidden rounded-xl p-2.5 text-center text-xs font-bold border"></div>
 
-        <div class="grid grid-cols-1 gap-2 text-xs">
+        <div id="result-words-grid" class="grid grid-cols-1 gap-2 text-xs">
           <div class="bg-slate-950/90 p-3 rounded-xl border border-emerald-500/25">
-            <span class="text-emerald-400 block uppercase tracking-wider text-[9px] font-black mb-0.5">Informação dos Civis</span>
+            <span id="result-civil-label" class="text-emerald-400 block uppercase tracking-wider text-[9px] font-black mb-0.5">Informação dos Civis</span>
             <span id="result-civil-word" class="font-extrabold text-white text-sm leading-snug">---</span>
           </div>
           <div class="bg-slate-950/90 p-3 rounded-xl border border-rose-500/25">
-            <span class="text-rose-400 block uppercase tracking-wider text-[9px] font-black mb-0.5">Informação / Dica do Impostor</span>
+            <span id="result-impostor-label" class="text-rose-400 block uppercase tracking-wider text-[9px] font-black mb-0.5">Informação / Dica do Impostor</span>
             <span id="result-impostor-word" class="font-extrabold text-rose-300 text-sm leading-snug">---</span>
           </div>
         </div>
@@ -593,6 +673,14 @@
       filmes_series: {
         label: '🎬 Filmes & Séries',
         desc: 'Civis veem o título; o Impostor sabe o gênero e o ano de lançamento!'
+      },
+      palavra_proibida: {
+        label: '🚫 Palavra Proibida!',
+        desc: 'Todos citam nomes da categoria na vez: 1 palavra dá VITÓRIA (+3) e 1 te ELIMINA na hora!'
+      },
+      melhor_letra: {
+        label: '🔠 Melhor por Letra!',
+        desc: 'Critério + letra sorteada! Trave seu nome antes dos outros e vote no melhor no 3, 2, 1!'
       }
     };
 
@@ -681,12 +769,37 @@
       btnDrawSkip: document.getElementById('btn-draw-skip'),
       btnDrawClear: document.getElementById('btn-draw-clear'),
       btnDrawToVote: document.getElementById('btn-draw-to-vote'),
+      // Palavra Proibida
+      panelForbidden: document.getElementById('panel-forbidden'),
+      forbCategory: document.getElementById('forb-category'),
+      forbCorrectText: document.getElementById('forb-correct-text'),
+      forbForbiddenText: document.getElementById('forb-forbidden-text'),
+      forbTurnLabel: document.getElementById('forb-turn-label'),
+      forbInputRow: document.getElementById('forb-input-row'),
+      inputForbWord: document.getElementById('input-forb-word'),
+      btnForbSend: document.getElementById('btn-forb-send'),
+      btnForbSkip: document.getElementById('btn-forb-skip'),
+      btnForbEnd: document.getElementById('btn-forb-end'),
+      forbSpokenList: document.getElementById('forb-spoken-list'),
+      // Melhor por Letra
+      panelLetter: document.getElementById('panel-letter'),
+      letterBig: document.getElementById('letter-big'),
+      letterPrompt: document.getElementById('letter-prompt'),
+      letterInputArea: document.getElementById('letter-input-area'),
+      inputLetterWord: document.getElementById('input-letter-word'),
+      btnLetterSend: document.getElementById('btn-letter-send'),
+      letterSentMsg: document.getElementById('letter-sent-msg'),
+      letterEntriesList: document.getElementById('letter-entries-list'),
+      btnLetterToVote: document.getElementById('btn-letter-to-vote'),
       // Votação
       votingPanel: document.getElementById('game-voting-panel'),
+      votingTitle: document.getElementById('voting-title'),
       votingStatus: document.getElementById('voting-status-badge'),
       votingHint: document.getElementById('voting-hint-text'),
       votingList: document.getElementById('game-voting-list'),
       btnRevealVoting: document.getElementById('btn-reveal-voting'),
+      // Speaking order bar
+      speakingOrderBar: document.getElementById('speaking-order-bar'),
       // Chute Impostor
       panelGuess: document.getElementById('panel-impostor-guess'),
       guessTitle: document.getElementById('guess-title'),
@@ -698,6 +811,9 @@
       resultTitle: document.getElementById('result-title'),
       resultDesc: document.getElementById('result-desc'),
       resultGuessBanner: document.getElementById('result-guess-banner'),
+      resultWordsGrid: document.getElementById('result-words-grid'),
+      resultCivilLabel: document.getElementById('result-civil-label'),
+      resultImpostorLabel: document.getElementById('result-impostor-label'),
       resultCivilWord: document.getElementById('result-civil-word'),
       resultImpostorWord: document.getElementById('result-impostor-word'),
       resultScoreboard: document.getElementById('result-scoreboard'),
@@ -1105,6 +1221,41 @@
     el.btnDrawClear.addEventListener('click', () => socket.emit('desenho_limpar'));
     el.btnDrawToVote.addEventListener('click', () => socket.emit('ir_para_debate'));
 
+    // Controles Palavra Proibida
+    function sendForbWord() {
+      const word = el.inputForbWord.value.trim();
+      if (!word) return showToast('Digite uma palavra!', 'error');
+      socket.emit('proibida_falar', { word }, (res) => {
+        if (res.success) {
+          el.inputForbWord.value = '';
+          if (res.status === 'segura') playTone(560, 0.08, 'sine', 0.05);
+        } else {
+          showToast(res.error, 'error');
+        }
+      });
+    }
+    el.btnForbSend.addEventListener('click', sendForbWord);
+    el.inputForbWord.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendForbWord(); });
+    el.btnForbSkip.addEventListener('click', () => socket.emit('proibida_pular'));
+    el.btnForbEnd.addEventListener('click', () => socket.emit('proibida_encerrar'));
+
+    // Controles Melhor por Letra
+    function sendLetterWord() {
+      const word = el.inputLetterWord.value.trim();
+      if (!word) return showToast('Digite sua resposta!', 'error');
+      socket.emit('letra_enviar', { word }, (res) => {
+        if (res.success) {
+          el.inputLetterWord.value = '';
+          playTone(680, 0.1, 'triangle', 0.07);
+        } else {
+          showToast(res.error, 'error');
+        }
+      });
+    }
+    el.btnLetterSend.addEventListener('click', sendLetterWord);
+    el.inputLetterWord.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendLetterWord(); });
+    el.btnLetterToVote.addEventListener('click', () => socket.emit('letra_ir_votacao'));
+
     // Revelar votos no 3, 2, 1
     el.btnRevealVoting.addEventListener('click', () => {
       if (!localPlayer.isHost) return;
@@ -1160,14 +1311,15 @@
         el.btnStart.classList.remove('hidden');
         el.waitMsg.classList.add('hidden');
 
-        if (currentRoom.players.length >= 3) {
+        const minP = (currentRoom.mode === 'palavra_proibida' || currentRoom.mode === 'melhor_letra') ? 2 : 3;
+        if (currentRoom.players.length >= minP) {
           el.btnStart.removeAttribute('disabled');
           el.btnStart.classList.add('animate-pulse-glow');
           el.btnStartLabel.textContent = currentRoom.roundNumber > 0 ? 'Iniciar Próxima Rodada' : 'Iniciar Rodada';
         } else {
           el.btnStart.setAttribute('disabled', 'true');
           el.btnStart.classList.remove('animate-pulse-glow');
-          el.btnStartLabel.textContent = `Faltam ${3 - currentRoom.players.length} jogador(es)`;
+          el.btnStartLabel.textContent = `Faltam ${minP - currentRoom.players.length} jogador(es)`;
         }
       } else {
         el.themeHost.classList.add('hidden');
@@ -1224,6 +1376,10 @@
       el.roundBadge.textContent = `R${currentRoom.roundNumber || 1}`;
       const mInfo = MODE_INFO[currentRoom.mode];
       el.modeBadge.textContent = mInfo ? mInfo.label : currentRoom.mode;
+
+      const isParty = currentRoom.mode === 'palavra_proibida' || currentRoom.mode === 'melhor_letra';
+      el.gameCard.classList.toggle('hidden', isParty);
+      el.speakingOrderBar.classList.toggle('hidden', isParty);
 
       el.speakingOrderList.innerHTML = (currentRoom.speakingOrder || []).map((name, idx) => `
         <span class="px-2 py-0.5 rounded-full font-bold whitespace-nowrap ${
@@ -1320,13 +1476,88 @@
       el.btnDrawToVote.classList.toggle('hidden', !(inDrawingPhase && localPlayer.isHost));
     }
 
+    function updateForbiddenUI() {
+      if (!currentRoom || currentRoom.mode !== 'palavra_proibida' || !currentRoom.forbidden) {
+        el.panelForbidden.classList.add('hidden');
+        return;
+      }
+      const f = currentRoom.forbidden;
+      el.panelForbidden.classList.remove('hidden');
+      el.forbCategory.textContent = f.category;
+      el.forbCorrectText.textContent = f.finished ? (f.correctDisplay || '---') : '?';
+      el.forbForbiddenText.textContent = f.finished ? (f.forbiddenDisplay || '---') : '?';
+
+      const isMyTurn = !f.finished && f.currentPlayer === localPlayer.name;
+      if (f.finished) {
+        el.forbTurnLabel.textContent = f.outcome === 'vitoria'
+          ? `🏆 ${f.winnerName} acertou a palavra CORRETA!`
+          : f.outcome === 'proibida'
+            ? `💣 ${f.loserName} pisou na PROIBIDA!`
+            : 'Rodada encerrada pelo Host.';
+        el.forbTurnLabel.className = 'text-center text-xs font-black text-white py-2 px-3 rounded-xl bg-slate-900 border border-slate-700';
+      } else if (isMyTurn) {
+        el.forbTurnLabel.textContent = '🔥 SUA VEZ! Fale uma palavra da categoria!';
+        el.forbTurnLabel.className = 'text-center text-xs font-black text-emerald-300 py-2 px-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 animate-pulse';
+      } else {
+        el.forbTurnLabel.textContent = `Aguardando a vez de ${f.currentPlayer || '...'}`;
+        el.forbTurnLabel.className = 'text-center text-xs font-bold text-amber-300 py-2 px-3 rounded-xl bg-slate-950/80 border border-slate-800';
+      }
+
+      el.forbInputRow.classList.toggle('hidden', !isMyTurn);
+      el.btnForbSkip.classList.toggle('hidden', !(!f.finished && (localPlayer.isHost || isMyTurn)));
+      el.btnForbEnd.classList.toggle('hidden', !(!f.finished && localPlayer.isHost));
+
+      el.forbSpokenList.innerHTML = (f.spoken || []).length === 0
+        ? '<span class="text-[11px] text-slate-500 italic">Nenhuma palavra ainda...</span>'
+        : f.spoken.map(s => {
+            const cls = s.status === 'correta'
+              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
+              : s.status === 'proibida'
+                ? 'bg-rose-500/20 text-rose-300 border-rose-500/50'
+                : 'bg-slate-900 text-slate-200 border-slate-700';
+            const icon = s.status === 'correta' ? '✅' : s.status === 'proibida' ? '💣' : '•';
+            return `<span class="text-[11px] font-bold px-2.5 py-1 rounded-full border ${cls}">${icon} ${escapeHtml(s.word)} <span class="opacity-60 text-[9px]">(${escapeHtml(s.player)})</span></span>`;
+          }).join('');
+    }
+
+    function updateLetterUI() {
+      if (!currentRoom || currentRoom.mode !== 'melhor_letra' || !currentRoom.letter) {
+        el.panelLetter.classList.add('hidden');
+        return;
+      }
+      const l = currentRoom.letter;
+      el.panelLetter.classList.remove('hidden');
+      el.letterBig.textContent = l.letter;
+      el.letterPrompt.textContent = l.prompt;
+      el.inputLetterWord.placeholder = `Ex: algo com a letra "${l.letter}"...`;
+
+      const inEntry = currentRoom.phase === 'letra_envio';
+      const alreadySent = l.entries.some(e => e.player === localPlayer.name);
+
+      el.letterInputArea.classList.toggle('hidden', !inEntry || alreadySent);
+      el.letterSentMsg.classList.toggle('hidden', !(inEntry && alreadySent));
+      el.btnLetterToVote.classList.toggle('hidden', !(inEntry && localPlayer.isHost));
+
+      el.letterEntriesList.innerHTML = l.entries.length === 0
+        ? '<span class="text-[11px] text-slate-500 italic">Ninguém travou ainda — seja o primeiro!</span>'
+        : l.entries.map(e => `
+            <div class="flex items-center justify-between bg-slate-950/85 border border-slate-800 rounded-xl px-3 py-2">
+              <span class="text-xs font-bold text-violet-300">${escapeHtml(e.player)}</span>
+              <span class="text-sm font-black text-amber-300">${escapeHtml(e.word)}</span>
+            </div>
+          `).join('');
+    }
+
     function updateVotingUI() {
       if (!currentRoom) return;
 
-      const blocked = currentRoom.phase === 'resposta' || currentRoom.phase === 'contagem' || currentRoom.phase === 'chute_impostor';
-      const hidePanel = currentRoom.phase === 'resposta';
+      const blocked = currentRoom.phase === 'resposta' || currentRoom.phase === 'contagem' || currentRoom.phase === 'chute_impostor' || currentRoom.phase === 'proibida' || currentRoom.phase === 'letra_envio';
+      const hidePanel = currentRoom.phase === 'resposta' || currentRoom.mode === 'palavra_proibida' || currentRoom.phase === 'letra_envio';
       el.votingPanel.classList.toggle('hidden', hidePanel);
       if (hidePanel) return;
+
+      const isLetterMode = currentRoom.mode === 'melhor_letra';
+      el.votingTitle.textContent = isLetterMode ? 'Qual foi a MELHOR resposta?' : 'Quem é o Impostor?';
 
       const secret = Boolean(voteState.secretVoting);
       const revealed = Boolean(voteState.votingRevealed);
@@ -1344,7 +1575,7 @@
       } else {
         el.votingStatus.textContent = 'Aberta';
         el.votingStatus.className = 'bg-violet-500/15 text-violet-300 border border-violet-500/30 text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full';
-        el.votingHint.textContent = 'Clique em quem você suspeita ser o Impostor.';
+        el.votingHint.textContent = isLetterMode ? 'Vote na resposta mais criativa/certa!' : 'Clique em quem você suspeita ser o Impostor.';
       }
 
       const myVoteTarget = votes[localPlayer.name] || window.__mySecretVote || null;
@@ -1353,6 +1584,9 @@
         const isSelf = p.name.toLowerCase() === localPlayer.name.toLowerCase();
         const hasVoted = votedPlayers.includes(p.name);
         const isMyChoice = myVoteTarget === p.name;
+        const letterEntry = isLetterMode && currentRoom.letter
+          ? currentRoom.letter.entries.find(e => e.player === p.name)
+          : null;
 
         let votersTags = '';
         let voteCountBadge = '';
@@ -1373,6 +1607,7 @@
                 ${hasVoted && !revealed ? '<span class="text-[10px] text-emerald-400 font-black" title="Já votou">✓</span>' : ''}
                 ${voteCountBadge}
               </div>
+              ${letterEntry ? `<div class="text-xs font-black text-amber-300 mt-0.5">“${escapeHtml(letterEntry.word)}”</div>` : ''}
               ${votersTags}
             </div>
             ${!isSelf && !revealed && !blocked ? `
@@ -1415,45 +1650,87 @@
     function renderResultCard(data) {
       el.panelGuess.classList.add('hidden');
       el.resultCard.classList.remove('hidden');
+      el.resultGuessBanner.classList.add('hidden');
 
-      el.resultCivilWord.textContent = data.civilWord || '---';
-      el.resultImpostorWord.textContent = data.impostorWord || '---';
+      if (data.mode === 'palavra_proibida') {
+        el.resultWordsGrid.classList.remove('hidden');
+        el.resultCivilLabel.textContent = '✅ Palavra Correta (+3 pts)';
+        el.resultImpostorLabel.textContent = '💣 Palavra Proibida (Elimina!)';
+        el.resultCivilWord.textContent = data.correctDisplay || '---';
+        el.resultImpostorWord.textContent = data.forbiddenDisplay || '---';
 
-      if (data.wasImpostorCaught) {
-        el.resultIcon.textContent = '🏆';
-        el.resultTitle.textContent = 'Impostor Descoberto!';
-        el.resultDesc.innerHTML = `A maioria pegou <strong>${escapeHtml(data.impostorName)}</strong> com ${data.maxVotes} voto(s)! (+2 pts para quem acertou)`;
-        el.resultCard.className = 'glass-panel p-4 rounded-2xl border-2 border-emerald-500/50 space-y-3.5';
-      } else {
-        el.resultIcon.textContent = '😈';
-        el.resultTitle.textContent = 'Vitória do Impostor!';
-        const extra = data.isTie
-          ? `Empate no topo (${data.mostVoted.map(escapeHtml).join(', ')}) salvou o Impostor!`
-          : data.mostVoted && data.mostVoted.length > 0
-            ? `Mais votado foi <strong>${escapeHtml(data.mostVoted.join(', '))}</strong> (${data.maxVotes}v).`
-            : 'Ninguém recebeu votos.';
-        el.resultDesc.innerHTML = `${extra} O verdadeiro Impostor era <strong>${escapeHtml(data.impostorName)}</strong> (+3 pts)!`;
-        el.resultCard.className = 'glass-panel p-4 rounded-2xl border-2 border-rose-500/50 space-y-3.5';
-      }
-
-      if (data.impostorGuessResult) {
-        const g = data.impostorGuessResult;
-        el.resultGuessBanner.classList.remove('hidden');
-        if (g.correct) {
-          el.resultGuessBanner.className = 'rounded-xl p-2.5 text-center text-xs font-bold border bg-amber-400/15 border-amber-400/50 text-amber-200';
-          el.resultGuessBanner.innerHTML = `⚡ Contra-ataque! <strong>${escapeHtml(data.impostorName)}</strong> acertou o chute final e levou <strong>+2 pts</strong>!`;
+        if (data.outcome === 'vitoria') {
+          el.resultIcon.textContent = '🏆';
+          el.resultTitle.textContent = `${data.actorName} cravou a CORRETA!`;
+          el.resultDesc.innerHTML = `Acertou <strong>"${escapeHtml(data.word)}"</strong> na categoria <strong>${escapeHtml(data.category)}</strong> e levou +3 pts!`;
+          el.resultCard.className = 'glass-panel p-4 rounded-2xl border-2 border-emerald-500/50 space-y-3.5';
+        } else if (data.outcome === 'proibida') {
+          el.resultIcon.textContent = '💣';
+          el.resultTitle.textContent = `${data.actorName} pisou na PROIBIDA!`;
+          el.resultDesc.innerHTML = `Falou <strong>"${escapeHtml(data.word)}"</strong> e explodiu! Todos os outros ganharam +2 pts!`;
+          el.resultCard.className = 'glass-panel p-4 rounded-2xl border-2 border-rose-500/50 space-y-3.5';
         } else {
-          el.resultGuessBanner.className = 'rounded-xl p-2.5 text-center text-xs font-bold border bg-slate-900 border-slate-700 text-slate-300';
-          el.resultGuessBanner.innerHTML = `❌ Chute final de ${escapeHtml(data.impostorName)}: "${escapeHtml(g.guessed)}" (errou!).`;
+          el.resultIcon.textContent = '⏹️';
+          el.resultTitle.textContent = 'Rodada Encerrada';
+          el.resultDesc.textContent = 'O Host encerrou e revelou as cartas secretas!';
+          el.resultCard.className = 'glass-panel p-4 rounded-2xl border-2 border-violet-500/40 space-y-3.5';
         }
+      } else if (data.mode === 'melhor_letra') {
+        el.resultWordsGrid.classList.add('hidden');
+        el.resultIcon.textContent = '🥇';
+        if (data.maxVotes === 0) {
+          el.resultTitle.textContent = 'Sem votos!';
+          el.resultDesc.textContent = 'Ninguém votou nessa rodada.';
+        } else if (data.isTie) {
+          el.resultTitle.textContent = 'Empate no Topo!';
+          el.resultDesc.innerHTML = `<strong>${data.mostVoted.map(escapeHtml).join(' e ')}</strong> empataram com ${data.maxVotes}v (+${data.pointsAwarded} pts cada)!`;
+        } else {
+          el.resultTitle.textContent = `${data.mostVoted[0]} venceu!`;
+          const entry = (data.entries || []).find(e => e.player === data.mostVoted[0]);
+          el.resultDesc.innerHTML = `Melhor resposta com a letra <strong>${escapeHtml(data.letter)}</strong>: <strong>“${escapeHtml(entry ? entry.word : '')}”</strong> (+${data.pointsAwarded} pts)!`;
+        }
+        el.resultCard.className = 'glass-panel p-4 rounded-2xl border-2 border-amber-400/60 space-y-3.5';
       } else {
-        el.resultGuessBanner.classList.add('hidden');
+        el.resultWordsGrid.classList.remove('hidden');
+        el.resultCivilLabel.textContent = 'Informação dos Civis';
+        el.resultImpostorLabel.textContent = 'Informação / Dica do Impostor';
+        el.resultCivilWord.textContent = data.civilWord || '---';
+        el.resultImpostorWord.textContent = data.impostorWord || '---';
+
+        if (data.wasImpostorCaught) {
+          el.resultIcon.textContent = '🏆';
+          el.resultTitle.textContent = 'Impostor Descoberto!';
+          el.resultDesc.innerHTML = `A maioria pegou <strong>${escapeHtml(data.impostorName)}</strong> com ${data.maxVotes} voto(s)! (+2 pts para quem acertou)`;
+          el.resultCard.className = 'glass-panel p-4 rounded-2xl border-2 border-emerald-500/50 space-y-3.5';
+        } else {
+          el.resultIcon.textContent = '😈';
+          el.resultTitle.textContent = 'Vitória do Impostor!';
+          const extra = data.isTie
+            ? `Empate no topo (${data.mostVoted.map(escapeHtml).join(', ')}) salvou o Impostor!`
+            : data.mostVoted && data.mostVoted.length > 0
+              ? `Mais votado foi <strong>${escapeHtml(data.mostVoted.join(', '))}</strong> (${data.maxVotes}v).`
+              : 'Ninguém recebeu votos.';
+          el.resultDesc.innerHTML = `${extra} O verdadeiro Impostor era <strong>${escapeHtml(data.impostorName)}</strong> (+3 pts)!`;
+          el.resultCard.className = 'glass-panel p-4 rounded-2xl border-2 border-rose-500/50 space-y-3.5';
+        }
+
+        if (data.impostorGuessResult) {
+          const g = data.impostorGuessResult;
+          el.resultGuessBanner.classList.remove('hidden');
+          if (g.correct) {
+            el.resultGuessBanner.className = 'rounded-xl p-2.5 text-center text-xs font-bold border bg-amber-400/15 border-amber-400/50 text-amber-200';
+            el.resultGuessBanner.innerHTML = `⚡ Contra-ataque! <strong>${escapeHtml(data.impostorName)}</strong> acertou o chute final e levou <strong>+2 pts</strong>!`;
+          } else {
+            el.resultGuessBanner.className = 'rounded-xl p-2.5 text-center text-xs font-bold border bg-slate-900 border-slate-700 text-slate-300';
+            el.resultGuessBanner.innerHTML = `❌ Chute final de ${escapeHtml(data.impostorName)}: "${escapeHtml(g.guessed)}" (errou!).`;
+          }
+        }
       }
 
       const sorted = [...(data.players || [])].sort((a, b) => (b.score || 0) - (a.score || 0));
       el.resultScoreboard.innerHTML = sorted.map((p, idx) => {
         const delta = (data.scoreDelta && data.scoreDelta[p.name]) || 0;
-        const isImp = p.name === data.impostorName;
+        const isImp = data.impostorName && p.name === data.impostorName;
         return `
           <div class="flex items-center justify-between text-xs bg-slate-950/80 border border-slate-800/80 px-3 py-2 rounded-xl">
             <span class="font-bold text-slate-100">
@@ -1554,6 +1831,8 @@
         updateGameHeaderAndOrder();
         updateSecretAnswerUI();
         updateDrawingUI();
+        updateForbiddenUI();
+        updateLetterUI();
         updateVotingUI();
       }
     });
@@ -1620,6 +1899,22 @@
 
     socket.on('desenho_limpo', () => {
       clearCanvasLocal();
+    });
+
+    socket.on('proibida_jogada', ({ player, word }) => {
+      playTone(540, 0.08, 'sine', 0.05);
+      showToast(`${player}: "${word}" — SEGURA! ✅`, 'success');
+    });
+
+    socket.on('proibida_resultado', (data) => {
+      if (data.outcome === 'vitoria') playBeepCountdown(0);
+      else playWhistle();
+      renderResultCard({ mode: 'palavra_proibida', ...data });
+    });
+
+    socket.on('letra_travada', ({ player, word }) => {
+      playTone(680, 0.07, 'triangle', 0.05);
+      showToast(`🔒 ${player} travou: "${word}"!`, 'info');
     });
 
     socket.on('timer_encerrado', () => {

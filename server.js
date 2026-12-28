@@ -9,6 +9,8 @@ const {
   LOCATIONS_DB,
   CATEGORIES_DB,
   MOVIES_DB,
+  FORBIDDEN_ROUNDS,
+  LETTER_PROMPTS,
   pickByTheme,
   keyOfItem
 } = require('./data/content');
@@ -39,10 +41,27 @@ const VALID_MODES = [
   'palavra_secreta',
   'locais_funcoes',
   'categoria_item',
-  'filmes_series'
+  'filmes_series',
+  'palavra_proibida',
+  'melhor_letra'
 ];
 const VALID_THEMES = ['misto', 'futebol', 'geral'];
 const VALID_TIMER_OPTIONS = [45, 60, 90, 120];
+
+// Normaliza texto para comparação (remove acentos, caixa e pontuação extra)
+function normalizeText(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function minPlayersForMode(mode) {
+  return (mode === 'palavra_proibida' || mode === 'melhor_letra') ? 2 : 3;
+}
 
 // Gera código único de 4 caracteres
 function generateRoomCode() {
@@ -107,6 +126,25 @@ function serializeRoom(room) {
       totalTurns: room.drawing.totalTurns,
       maxTurns: room.drawing.maxTurns,
       strokeCount: room.drawing.strokes.length
+    } : null,
+    forbidden: room.mode === 'palavra_proibida' && room.forbidden ? {
+      category: room.forbidden.category,
+      turnOrder: room.forbidden.turnOrder,
+      turnIndex: room.forbidden.turnIndex,
+      currentPlayer: room.forbidden.turnOrder[room.forbidden.turnIndex] || null,
+      spoken: room.forbidden.spoken,
+      finished: room.forbidden.finished,
+      outcome: room.forbidden.outcome,
+      winnerName: room.forbidden.winnerName,
+      loserName: room.forbidden.loserName,
+      correctDisplay: room.forbidden.finished ? room.roundData.correctDisplay : null,
+      forbiddenDisplay: room.forbidden.finished ? room.roundData.forbiddenDisplay : null
+    } : null,
+    letter: room.mode === 'melhor_letra' && room.letter ? {
+      prompt: room.letter.prompt,
+      letter: room.letter.letter,
+      entries: room.letter.entries,
+      finished: room.letter.finished
     } : null,
     players: room.players.map(p => ({
       name: p.name,
@@ -250,6 +288,45 @@ function finishVotingReveal(room) {
     }
   });
 
+  // Caso especial: votação de vencedor no modo "Melhor por Letra!"
+  if (room.mode === 'melhor_letra') {
+    const scoreDelta = {};
+    room.players.forEach(p => { scoreDelta[p.name] = 0; });
+    const pts = mostVotedPlayers.length === 1 ? 3 : 2;
+    if (maxVotes > 0) {
+      mostVotedPlayers.forEach(name => {
+        const winner = room.players.find(p => p.name === name);
+        if (winner) {
+          winner.score += pts;
+          scoreDelta[winner.name] = pts;
+        }
+      });
+    }
+
+    const letterResult = {
+      mode: 'melhor_letra',
+      votes: { ...room.votes },
+      voteCounts,
+      mostVoted: mostVotedPlayers,
+      isTie: mostVotedPlayers.length > 1,
+      maxVotes,
+      letter: room.letter ? room.letter.letter : '',
+      prompt: room.letter ? room.letter.prompt : '',
+      entries: room.letter ? room.letter.entries : [],
+      scoreDelta,
+      pointsAwarded: maxVotes > 0 ? pts : 0,
+      players: room.players.map(p => ({ name: p.name, isHost: p.isHost, score: p.score }))
+    };
+
+    room.lastResult = letterResult;
+    room.phase = 'resultado';
+    if (room.letter) room.letter.finished = true;
+
+    io.to(room.code).emit('resultado_votacao', letterResult);
+    broadcastRoom(room);
+    return;
+  }
+
   const impostor = room.players.find(p => p.role === 'Impostor');
   const impostorName = impostor ? impostor.name : '';
 
@@ -363,6 +440,8 @@ io.on('connection', (socket) => {
           totalTurns: 0,
           maxTurns: 0
         },
+        forbidden: null,
+        letter: null,
         votes: {},
         votingRevealed: false,
         guessOptions: [],
@@ -509,7 +588,8 @@ io.on('connection', (socket) => {
       const { room, player } = findRoomBySocketId(socket.id);
       if (!room) return callback({ success: false, error: 'Você não está em nenhuma sala.' });
       if (!player.isHost) return callback({ success: false, error: 'Apenas o host pode iniciar o jogo.' });
-      if (room.players.length < 3) return callback({ success: false, error: 'São necessários pelo menos 3 jogadores para iniciar.' });
+      const minP = minPlayersForMode(room.mode);
+      if (room.players.length < minP) return callback({ success: false, error: `São necessários pelo menos ${minP} jogadores para este modo.` });
       if (room.state !== 'lobby') return callback({ success: false, error: 'O jogo já está em andamento.' });
 
       clearRoomTimer(room);
@@ -527,6 +607,8 @@ io.on('connection', (socket) => {
       room.impostorGuessResult = null;
       room.lastResult = null;
       room.drawing = { strokes: [], turnOrder: [], turnIndex: 0, totalTurns: 0, maxTurns: 0 };
+      room.forbidden = null;
+      room.letter = null;
 
       // Distribuição de conteúdo por modo — Impostor SEMPRE recebe uma dica útil!
       if (room.mode === 'pergunta_secreta') {
@@ -654,6 +736,45 @@ io.on('connection', (socket) => {
             p.extraTag = 'FILME / SÉRIE';
           }
         });
+      } else if (room.mode === 'palavra_proibida') {
+        const f = pickByTheme(FORBIDDEN_ROUNDS, room.theme, avoidSet);
+        markUsed(room, f);
+        room.roundData = f;
+        room.phase = 'proibida';
+        room.forbidden = {
+          category: f.category,
+          turnOrder: shuffle(room.players.map(p => p.name)),
+          turnIndex: 0,
+          spoken: [],
+          finished: false,
+          outcome: null,
+          winnerName: null,
+          loserName: null
+        };
+        room.players.forEach(p => {
+          p.role = 'Participante';
+          p.word = f.category;
+          p.clue = 'Fale uma resposta da categoria na sua vez. Uma palavra oculta dá VITÓRIA e outra ELIMINA na hora!';
+          p.extraTag = 'CAMPO MINADO';
+        });
+      } else if (room.mode === 'melhor_letra') {
+        const lp = pickByTheme(LETTER_PROMPTS, room.theme, avoidSet);
+        markUsed(room, lp);
+        const letter = lp.letters[Math.floor(Math.random() * lp.letters.length)];
+        room.roundData = { ...lp, letter };
+        room.phase = 'letra_envio';
+        room.letter = {
+          prompt: lp.prompt,
+          letter,
+          entries: [],
+          finished: false
+        };
+        room.players.forEach(p => {
+          p.role = 'Participante';
+          p.word = `${lp.prompt} (${letter})`;
+          p.clue = `Seja rápido! Envie um nome começando com "${letter}" antes que alguém trave.`;
+          p.extraTag = `LETRA ${letter}`;
+        });
       }
 
       room.state = 'jogando';
@@ -664,10 +785,12 @@ io.on('connection', (socket) => {
 
       room.players.forEach(p => {
         const isBlind = room.mode === 'pergunta_secreta' || room.mode === 'palavra_secreta';
+        const isParty = room.mode === 'palavra_proibida' || room.mode === 'melhor_letra';
         io.to(p.id).emit('jogo_iniciado', {
           mode: room.mode,
           phase: room.phase,
           blindMode: isBlind,
+          isPartyMode: isParty,
           role: isBlind ? 'Participante' : p.role,
           word: p.word,
           clue: p.clue,
@@ -855,8 +978,8 @@ function emitAnswersRevealed(room) {
       if (room.votingRevealed || room.phase === 'contagem') {
         return callback({ success: false, error: 'A votação já foi encerrada.' });
       }
-      if (room.phase === 'resposta') {
-        return callback({ success: false, error: 'Aguarde as respostas serem reveladas antes de votar.' });
+      if (room.phase === 'resposta' || room.phase === 'proibida' || room.phase === 'letra_envio') {
+        return callback({ success: false, error: 'A votação ainda não começou.' });
       }
 
       if (!targetName) {
@@ -952,6 +1075,187 @@ function emitAnswersRevealed(room) {
     }
   });
 
+  // 10b. Eventos do modo "Palavra Proibida!"
+  socket.on('proibida_falar', ({ word }, callback) => {
+    try {
+      const { room, player } = findRoomBySocketId(socket.id);
+      if (!room || room.state !== 'jogando' || room.mode !== 'palavra_proibida' || !room.forbidden || room.forbidden.finished) {
+        return callback({ success: false, error: 'A rodada não está disponível.' });
+      }
+      const current = room.forbidden.turnOrder[room.forbidden.turnIndex];
+      if (current !== player.name) {
+        return callback({ success: false, error: `Não é sua vez! Aguarde ${current}.` });
+      }
+
+      const raw = String(word || '').trim().slice(0, 40);
+      const norm = normalizeText(raw);
+      if (!norm) {
+        return callback({ success: false, error: 'Digite uma palavra válida.' });
+      }
+
+      const alreadySaid = room.forbidden.spoken.some(s => normalizeText(s.word) === norm);
+      if (alreadySaid) {
+        return callback({ success: false, error: `"${raw}" já foi dita! Tente outra.` });
+      }
+
+      const correctList = room.roundData.correct.map(normalizeText);
+      const forbiddenList = room.roundData.forbidden.map(normalizeText);
+
+      const isCorrect = correctList.includes(norm);
+      const isForbidden = forbiddenList.includes(norm);
+
+      const scoreDelta = {};
+      room.players.forEach(p => { scoreDelta[p.name] = 0; });
+
+      if (isCorrect) {
+        room.forbidden.spoken.push({ player: player.name, word: raw, status: 'correta' });
+        room.forbidden.finished = true;
+        room.forbidden.outcome = 'vitoria';
+        room.forbidden.winnerName = player.name;
+        player.score += 3;
+        scoreDelta[player.name] = 3;
+        room.phase = 'resultado';
+        clearRoomTimer(room);
+
+        io.to(room.code).emit('proibida_resultado', {
+          outcome: 'vitoria',
+          actorName: player.name,
+          word: raw,
+          category: room.roundData.category,
+          correctDisplay: room.roundData.correctDisplay,
+          forbiddenDisplay: room.roundData.forbiddenDisplay,
+          scoreDelta,
+          players: room.players.map(p => ({ name: p.name, isHost: p.isHost, score: p.score }))
+        });
+      } else if (isForbidden) {
+        room.forbidden.spoken.push({ player: player.name, word: raw, status: 'proibida' });
+        room.forbidden.finished = true;
+        room.forbidden.outcome = 'proibida';
+        room.forbidden.loserName = player.name;
+        room.players.forEach(p => {
+          if (p.name !== player.name) {
+            p.score += 2;
+            scoreDelta[p.name] = 2;
+          }
+        });
+        room.phase = 'resultado';
+        clearRoomTimer(room);
+
+        io.to(room.code).emit('proibida_resultado', {
+          outcome: 'proibida',
+          actorName: player.name,
+          word: raw,
+          category: room.roundData.category,
+          correctDisplay: room.roundData.correctDisplay,
+          forbiddenDisplay: room.roundData.forbiddenDisplay,
+          scoreDelta,
+          players: room.players.map(p => ({ name: p.name, isHost: p.isHost, score: p.score }))
+        });
+      } else {
+        room.forbidden.spoken.push({ player: player.name, word: raw, status: 'segura' });
+        room.forbidden.turnIndex = (room.forbidden.turnIndex + 1) % room.forbidden.turnOrder.length;
+        io.to(room.code).emit('proibida_jogada', { player: player.name, word: raw, status: 'segura' });
+      }
+
+      broadcastRoom(room);
+      callback({ success: true, status: isCorrect ? 'correta' : isForbidden ? 'proibida' : 'segura' });
+    } catch (err) {
+      console.error('[ERRO proibida_falar]', err);
+      callback({ success: false, error: 'Erro ao registrar palavra.' });
+    }
+  });
+
+  socket.on('proibida_pular', (callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || room.mode !== 'palavra_proibida' || !room.forbidden || room.forbidden.finished) {
+      return callback && callback({ success: false, error: 'Ação indisponível.' });
+    }
+    const current = room.forbidden.turnOrder[room.forbidden.turnIndex];
+    if (!player.isHost && current !== player.name) {
+      return callback && callback({ success: false, error: 'Não é sua vez.' });
+    }
+    room.forbidden.turnIndex = (room.forbidden.turnIndex + 1) % room.forbidden.turnOrder.length;
+    broadcastRoom(room);
+    if (callback) callback({ success: true });
+  });
+
+  socket.on('proibida_encerrar', (callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || !player.isHost || room.mode !== 'palavra_proibida' || !room.forbidden || room.forbidden.finished) {
+      return callback && callback({ success: false, error: 'Apenas o host pode encerrar.' });
+    }
+    room.forbidden.finished = true;
+    room.forbidden.outcome = 'encerrada';
+    room.phase = 'resultado';
+    clearRoomTimer(room);
+    const scoreDelta = {};
+    room.players.forEach(p => { scoreDelta[p.name] = 0; });
+
+    io.to(room.code).emit('proibida_resultado', {
+      outcome: 'encerrada',
+      actorName: null,
+      word: null,
+      category: room.roundData.category,
+      correctDisplay: room.roundData.correctDisplay,
+      forbiddenDisplay: room.roundData.forbiddenDisplay,
+      scoreDelta,
+      players: room.players.map(p => ({ name: p.name, isHost: p.isHost, score: p.score }))
+    });
+    broadcastRoom(room);
+    if (callback) callback({ success: true });
+  });
+
+  // 10c. Eventos do modo "Melhor por Letra!"
+  socket.on('letra_enviar', ({ word }, callback) => {
+    try {
+      const { room, player } = findRoomBySocketId(socket.id);
+      if (!room || room.state !== 'jogando' || room.mode !== 'melhor_letra' || room.phase !== 'letra_envio' || !room.letter) {
+        return callback({ success: false, error: 'Envio indisponível agora.' });
+      }
+      if (room.letter.entries.some(e => e.player === player.name)) {
+        return callback({ success: false, error: 'Você já travou sua resposta!' });
+      }
+
+      const raw = String(word || '').trim().slice(0, 45);
+      const norm = normalizeText(raw);
+      const expectedLetter = room.letter.letter.toLowerCase();
+
+      if (!norm) {
+        return callback({ success: false, error: 'Digite uma resposta.' });
+      }
+      if (!norm.startsWith(expectedLetter)) {
+        return callback({ success: false, error: `A resposta precisa começar com a letra "${room.letter.letter}"!` });
+      }
+      if (room.letter.entries.some(e => normalizeText(e.word) === norm)) {
+        return callback({ success: false, error: `"${raw}" já foi travado por outro jogador! Seja mais rápido!` });
+      }
+
+      room.letter.entries.push({ player: player.name, word: raw });
+      io.to(room.code).emit('letra_travada', { player: player.name, word: raw });
+
+      const allSent = room.players.every(p => room.letter.entries.some(e => e.player === p.name));
+      if (allSent) {
+        room.phase = 'letra_votacao';
+      }
+
+      broadcastRoom(room);
+      callback({ success: true, allSent });
+    } catch (err) {
+      console.error('[ERRO letra_enviar]', err);
+      callback({ success: false, error: 'Erro ao travar resposta.' });
+    }
+  });
+
+  socket.on('letra_ir_votacao', (callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || !player.isHost || room.mode !== 'melhor_letra' || room.phase !== 'letra_envio') {
+      return callback && callback({ success: false, error: 'Apenas o host pode avançar.' });
+    }
+    room.phase = 'letra_votacao';
+    broadcastRoom(room);
+    if (callback) callback({ success: true });
+  });
+
   // 11. Voltar ao lobby (mantendo placar acumulado!)
   socket.on('voltar_ao_lobby', (callback) => {
     try {
@@ -974,6 +1278,8 @@ function emitAnswersRevealed(room) {
       room.impostorGuessResult = null;
       room.lastResult = null;
       room.drawing = { strokes: [], turnOrder: [], turnIndex: 0, totalTurns: 0, maxTurns: 0 };
+      room.forbidden = null;
+      room.letter = null;
       room.players.forEach(p => {
         p.role = null;
         p.word = null;
@@ -1014,6 +1320,13 @@ function emitAnswersRevealed(room) {
         }
       }
 
+      if (room.forbidden && room.forbidden.turnOrder.length > 0) {
+        room.forbidden.turnOrder = room.forbidden.turnOrder.filter(n => n !== player.name);
+        if (room.forbidden.turnOrder.length > 0) {
+          room.forbidden.turnIndex = room.forbidden.turnIndex % room.forbidden.turnOrder.length;
+        }
+      }
+
       if (room.players.length === 0) {
         clearRoomTimer(room);
         clearCountdownTimer(room);
@@ -1027,12 +1340,16 @@ function emitAnswersRevealed(room) {
         console.log(`[HOST] Novo host na sala ${room.code}: ${room.players[0].name}`);
       }
 
-      if (room.state === 'jogando' && (room.players.length < 3 || player.role === 'Impostor')) {
+      const minNeeded = minPlayersForMode(room.mode);
+      const isPartyMode = room.mode === 'palavra_proibida' || room.mode === 'melhor_letra';
+      if (room.state === 'jogando' && (room.players.length < minNeeded || (!isPartyMode && player.role === 'Impostor'))) {
         clearRoomTimer(room);
         clearCountdownTimer(room);
         room.state = 'lobby';
         room.phase = 'lobby';
         room.roundData = null;
+        room.forbidden = null;
+        room.letter = null;
         room.votes = {};
         room.answers = {};
         room.answersRevealed = false;
@@ -1044,9 +1361,9 @@ function emitAnswersRevealed(room) {
           p.extraTag = null;
         });
         io.to(room.code).emit('aviso_sala', {
-          message: player.role === 'Impostor'
+          message: !isPartyMode && player.role === 'Impostor'
             ? `O Impostor (${player.name}) saiu! Voltando ao lobby.`
-            : 'Menos de 3 jogadores na sala. Voltando ao lobby.'
+            : `Menos de ${minNeeded} jogadores na sala. Voltando ao lobby.`
         });
       } else {
         broadcastVotes(room);

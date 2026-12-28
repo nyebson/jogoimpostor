@@ -536,6 +536,161 @@ const MOVIES_DB = [
   { theme: 'geral', title: 'O Rei Leão', genre: 'Animação / Drama', year: '1994' }
 ];
 
+// 7. MODO: Palavra Proibida! (Inspirado no Sport Resenha)
+// Todos veem a categoria; uma resposta oculta dá VITÓRIA na hora e outra ELIMINA na hora.
+const FORBIDDEN_ROUNDS = [
+  // Futebol
+  {
+    theme: 'futebol',
+    category: 'Clubes da Série A do Brasileirão',
+    correctDisplay: 'Palmeiras',
+    correct: ['palmeiras', 'verdao', 'sep'],
+    forbiddenDisplay: 'Flamengo',
+    forbidden: ['flamengo', 'mengao', 'mengo', 'crf']
+  },
+  {
+    theme: 'futebol',
+    category: 'Clubes Brasileiros (qualquer divisão)',
+    correctDisplay: 'Botafogo',
+    correct: ['botafogo', 'fogao'],
+    forbiddenDisplay: 'Corinthians',
+    forbidden: ['corinthians', 'timao', 'coringa', 'sccp']
+  },
+  {
+    theme: 'futebol',
+    category: 'Craques Brasileiros que jogaram Copa',
+    correctDisplay: 'Ronaldo Fenômeno',
+    correct: ['ronaldo', 'ronaldo fenomeno', 'fenomeno', 'r9'],
+    forbiddenDisplay: 'Neymar',
+    forbidden: ['neymar', 'neymar jr', 'ney']
+  },
+  {
+    theme: 'futebol',
+    category: 'Jogadores da História do Real Madrid',
+    correctDisplay: 'Modrić',
+    correct: ['modric', 'luka modric'],
+    forbiddenDisplay: 'Cristiano Ronaldo',
+    forbidden: ['cristiano ronaldo', 'cr7', 'cristiano']
+  },
+  {
+    theme: 'futebol',
+    category: 'Jogadores da História do Barcelona',
+    correctDisplay: 'Iniesta',
+    correct: ['iniesta', 'andres iniesta'],
+    forbiddenDisplay: 'Messi',
+    forbidden: ['messi', 'lionel messi', 'leo messi']
+  },
+  {
+    theme: 'futebol',
+    category: 'Seleções Campeãs da Copa do Mundo',
+    correctDisplay: 'Uruguai',
+    correct: ['uruguai'],
+    forbiddenDisplay: 'Argentina',
+    forbidden: ['argentina']
+  },
+  {
+    theme: 'futebol',
+    category: 'Técnicos Famosos do Futebol Mundial',
+    correctDisplay: 'Ancelotti',
+    correct: ['ancelotti', 'carlo ancelotti'],
+    forbiddenDisplay: 'Guardiola',
+    forbidden: ['guardiola', 'pep guardiola', 'pep']
+  },
+  {
+    theme: 'futebol',
+    category: 'Goleiros Famosos (Brasil ou Mundo)',
+    correctDisplay: 'Alisson',
+    correct: ['alisson', 'alisson becker'],
+    forbiddenDisplay: 'Neuer',
+    forbidden: ['neuer', 'manuel neuer']
+  },
+  {
+    theme: 'futebol',
+    category: 'Estádios Famosos do Brasil',
+    correctDisplay: 'Mineirão',
+    correct: ['mineirao'],
+    forbiddenDisplay: 'Maracanã',
+    forbidden: ['maracana']
+  },
+  {
+    theme: 'futebol',
+    category: 'Atacantes Brasileiros em Atividade ou Aposentados',
+    correctDisplay: 'Adriano Imperador',
+    correct: ['adriano', 'adriano imperador', 'imperador', 'didico'],
+    forbiddenDisplay: 'Romário',
+    forbidden: ['romario', 'baixinho']
+  },
+  // Geral
+  {
+    theme: 'geral',
+    category: 'Frutas Populares',
+    correctDisplay: 'Morango',
+    correct: ['morango'],
+    forbiddenDisplay: 'Banana',
+    forbidden: ['banana']
+  },
+  {
+    theme: 'geral',
+    category: 'Capitais do Brasil',
+    correctDisplay: 'Salvador',
+    correct: ['salvador'],
+    forbiddenDisplay: 'São Paulo',
+    forbidden: ['sao paulo', 'sp']
+  },
+  {
+    theme: 'geral',
+    category: 'Super-heróis Famosos',
+    correctDisplay: 'Homem-Aranha',
+    correct: ['homem aranha', 'homem-aranha', 'spider man', 'spiderman'],
+    forbiddenDisplay: 'Batman',
+    forbidden: ['batman']
+  },
+  {
+    theme: 'geral',
+    category: 'Países da Europa',
+    correctDisplay: 'Portugal',
+    correct: ['portugal'],
+    forbiddenDisplay: 'França',
+    forbidden: ['franca']
+  },
+  {
+    theme: 'geral',
+    category: 'Comidas de Churrasco ou Lanche',
+    correctDisplay: 'Picanha',
+    correct: ['picanha'],
+    forbiddenDisplay: 'Pizza',
+    forbidden: ['pizza']
+  }
+];
+
+// 8. MODO: Melhor por Letra! (Short #1 do Sport Resenha!)
+// Critério divertido + letra sorteada -> primeiro a travar um nome vence a reserva -> votação no 3, 2, 1!
+const LETTER_PROMPTS = [
+  // Futebol
+  { theme: 'futebol', prompt: 'Jogador com mais cara de bravo', letters: ['A', 'B', 'C', 'D', 'F', 'G', 'J', 'M', 'P', 'R', 'S', 'V'] },
+  { theme: 'futebol', prompt: 'Melhor cobrador de falta que você viu', letters: ['A', 'B', 'C', 'D', 'J', 'M', 'N', 'P', 'R', 'Z'] },
+  { theme: 'futebol', prompt: 'Jogador mais habilidoso / driblador', letters: ['A', 'D', 'G', 'L', 'M', 'N', 'P', 'R', 'V'] },
+  { theme: 'futebol', prompt: 'Zagueiro mais xerifão da história', letters: ['A', 'C', 'D', 'F', 'G', 'L', 'M', 'P', 'R', 'S', 'T', 'V'] },
+  { theme: 'futebol', prompt: 'Jogador mais subestimado do futebol', letters: ['A', 'B', 'C', 'D', 'F', 'G', 'J', 'L', 'M', 'P', 'R', 'T'] },
+  { theme: 'futebol', prompt: 'Atacante mais matador (frio na cara do gol)', letters: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'L', 'M', 'P', 'R', 'S', 'V'] },
+  { theme: 'futebol', prompt: 'Técnico mais folclórico ou maluco', letters: ['A', 'C', 'D', 'F', 'G', 'J', 'L', 'M', 'P', 'R', 'S', 'T', 'V'] },
+  { theme: 'futebol', prompt: 'Camisa 10 mais clássico / raiz', letters: ['A', 'D', 'G', 'J', 'K', 'M', 'N', 'P', 'R', 'T', 'Z'] },
+  { theme: 'futebol', prompt: 'Goleiro mais paredão que você viu', letters: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'J', 'M', 'N', 'T', 'W'] },
+  { theme: 'futebol', prompt: 'Jogador mais carismático do futebol', letters: ['A', 'B', 'C', 'D', 'G', 'H', 'J', 'L', 'M', 'N', 'R', 'V'] },
+  { theme: 'futebol', prompt: 'Clube com a torcida mais apaixonada', letters: ['A', 'B', 'C', 'F', 'G', 'I', 'L', 'M', 'N', 'P', 'R', 'S', 'V'] },
+  { theme: 'futebol', prompt: 'Jogador que mais pipoca em jogo grande', letters: ['A', 'B', 'C', 'D', 'F', 'G', 'H', 'L', 'M', 'N', 'P', 'R'] },
+  { theme: 'futebol', prompt: 'Craque mais lento que já jogou muito', letters: ['A', 'B', 'C', 'D', 'F', 'G', 'J', 'L', 'M', 'P', 'R', 'S', 'T'] },
+  { theme: 'futebol', prompt: 'Jogador mais bonito do futebol', letters: ['A', 'B', 'C', 'D', 'G', 'J', 'K', 'L', 'M', 'N', 'P', 'R'] },
+  // Geral
+  { theme: 'geral', prompt: 'Famoso que você levaria pro churrasco', letters: ['A', 'B', 'C', 'D', 'F', 'G', 'J', 'L', 'M', 'P', 'R', 'S', 'T'] },
+  { theme: 'geral', prompt: 'Melhor comida de rolê / fim de semana', letters: ['A', 'B', 'C', 'E', 'F', 'H', 'L', 'M', 'P', 'R', 'S', 'T'] },
+  { theme: 'geral', prompt: 'Personagem mais apelão (filme/anime/game)', letters: ['A', 'B', 'C', 'D', 'G', 'H', 'I', 'K', 'L', 'M', 'N', 'S', 'T', 'V'] },
+  { theme: 'geral', prompt: 'Desenho ou anime mais nostálgico', letters: ['A', 'B', 'C', 'D', 'F', 'H', 'J', 'M', 'N', 'P', 'S', 'T', 'Y'] },
+  { theme: 'geral', prompt: 'Cantor(a) ou banda que todo mundo respeita', letters: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'J', 'L', 'M', 'P', 'R', 'S', 'T'] },
+  { theme: 'geral', prompt: 'Cidade/país perfeito para férias', letters: ['A', 'B', 'C', 'F', 'G', 'I', 'J', 'L', 'M', 'N', 'P', 'R', 'S', 'T'] },
+  { theme: 'geral', prompt: 'Filme que você veria 10 vezes seguidas', letters: ['A', 'B', 'C', 'D', 'E', 'G', 'H', 'I', 'J', 'M', 'O', 'P', 'S', 'T', 'V'] }
+];
+
 // Helper para filtrar pelo pacote temático selecionado:
 // 'futebol' -> prioriza só futebol (fallback para todos se vazio)
 // 'misto'   -> ~65% futebol / ~35% geral (padrão ideal: foco em futebol mas não 100%)
@@ -567,7 +722,7 @@ function pickByTheme(list, theme, avoidSet = null) {
 }
 
 function keyOfItem(item) {
-  return item.civil || item.word || item.location || item.item || item.title || '';
+  return item.civil || item.word || item.location || item.item || item.title || item.category || item.prompt || '';
 }
 
 module.exports = {
@@ -577,6 +732,8 @@ module.exports = {
   LOCATIONS_DB,
   CATEGORIES_DB,
   MOVIES_DB,
+  FORBIDDEN_ROUNDS,
+  LETTER_PROMPTS,
   pickByTheme,
   keyOfItem
 };
