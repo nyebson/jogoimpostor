@@ -281,6 +281,28 @@
             </div>
           </div>
         </div>
+
+        <!-- Sistema de Disputa: Pontos vs Vidas -->
+        <div class="space-y-1.5 pt-2 border-t border-slate-800/70">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Sistema de Disputa</span>
+            <div id="lobby-lives-count-wrap" class="hidden flex items-center gap-1">
+              <button type="button" data-lives="3" class="lives-btn text-[10px] font-black px-2 py-0.5 rounded-full border border-slate-700 bg-slate-950 text-slate-300">3❤️</button>
+              <button type="button" data-lives="5" class="lives-btn text-[10px] font-black px-2 py-0.5 rounded-full border border-slate-700 bg-slate-950 text-slate-300">5❤️</button>
+            </div>
+          </div>
+          <div id="lobby-scoring-host" class="grid grid-cols-2 gap-1.5 hidden">
+            <button type="button" data-scoring="pontos" class="scoring-btn text-[11px] font-bold py-2 px-2 rounded-xl border border-slate-800 bg-slate-950/80 text-slate-300 transition-all">
+              🏆 Pontos
+            </button>
+            <button type="button" data-scoring="vidas" class="scoring-btn text-[11px] font-bold py-2 px-2 rounded-xl border border-slate-800 bg-slate-950/80 text-slate-300 transition-all">
+              ❤️ Vidas
+            </button>
+          </div>
+          <div id="lobby-scoring-guest" class="text-[11px] font-bold py-2 px-2.5 rounded-xl border border-slate-800 bg-slate-950/60 text-slate-300 text-center">
+            🏆 Pontos
+          </div>
+        </div>
       </div>
 
       <!-- Lista de Jogadores + Placar -->
@@ -581,6 +603,7 @@
           <p id="result-desc" class="text-xs text-slate-300 leading-relaxed px-2"></p>
         </div>
 
+        <div id="result-champion-banner" class="hidden rounded-xl p-2.5 text-center text-xs font-black border bg-amber-400/20 border-amber-400/60 text-amber-200 animate-pulse"></div>
         <div id="result-guess-banner" class="hidden rounded-xl p-2.5 text-center text-xs font-bold border"></div>
 
         <div id="result-words-grid" class="grid grid-cols-1 gap-2 text-xs">
@@ -747,6 +770,9 @@
       secretVoteGuest: document.getElementById('lobby-secret-vote-guest'),
       timerSelect: document.getElementById('lobby-timer-select'),
       timerGuest: document.getElementById('lobby-timer-guest'),
+      scoringHost: document.getElementById('lobby-scoring-host'),
+      scoringGuest: document.getElementById('lobby-scoring-guest'),
+      livesCountWrap: document.getElementById('lobby-lives-count-wrap'),
       btnResetScores: document.getElementById('btn-reset-scores'),
       playersList: document.getElementById('lobby-players-list'),
       btnStart: document.getElementById('btn-start-game'),
@@ -841,6 +867,7 @@
       resultIcon: document.getElementById('result-icon'),
       resultTitle: document.getElementById('result-title'),
       resultDesc: document.getElementById('result-desc'),
+      resultChampionBanner: document.getElementById('result-champion-banner'),
       resultGuessBanner: document.getElementById('result-guess-banner'),
       resultWordsGrid: document.getElementById('result-words-grid'),
       resultCivilLabel: document.getElementById('result-civil-label'),
@@ -1176,10 +1203,30 @@
       });
     });
 
+    document.querySelectorAll('.scoring-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (!localPlayer.isHost) return;
+        socket.emit('mudar_config', { scoringMode: btn.dataset.scoring }, (res) => {
+          if (!res.success) showToast(res.error, 'error');
+        });
+      });
+    });
+
+    document.querySelectorAll('.lives-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (!localPlayer.isHost) return;
+        socket.emit('mudar_config', { startingLives: Number(btn.dataset.lives) }, (res) => {
+          if (!res.success) showToast(res.error, 'error');
+        });
+      });
+    });
+
     el.btnResetScores.addEventListener('click', () => {
       if (!localPlayer.isHost) return;
       socket.emit('zerar_placar', (res) => {
-        if (res.success) showToast('Placar zerado!', 'success');
+        if (res.success) {
+          showToast(currentRoom && currentRoom.scoringMode === 'vidas' ? 'Vidas restauradas!' : 'Placar zerado!', 'success');
+        }
       });
     });
 
@@ -1329,6 +1376,9 @@
       el.modeText.textContent = mInfo.label;
       el.modeDesc.textContent = mInfo.desc;
 
+      const isLives = currentRoom.scoringMode === 'vidas';
+      const maxLives = currentRoom.startingLives || 3;
+
       if (localPlayer.isHost) {
         el.themeHost.classList.remove('hidden');
         el.themeGuest.classList.add('hidden');
@@ -1350,6 +1400,17 @@
         el.timerGuest.classList.add('hidden');
         el.timerSelect.value = String(currentRoom.debateSeconds || 90);
 
+        el.scoringHost.classList.remove('hidden');
+        el.scoringGuest.classList.add('hidden');
+        el.livesCountWrap.classList.toggle('hidden', !isLives);
+        document.querySelectorAll('.scoring-btn').forEach(btn => {
+          btn.classList.toggle('theme-pill-active', btn.dataset.scoring === currentRoom.scoringMode);
+        });
+        document.querySelectorAll('.lives-btn').forEach(btn => {
+          btn.classList.toggle('theme-pill-active', Number(btn.dataset.lives) === maxLives);
+        });
+
+        el.btnResetScores.textContent = isLives ? 'Resetar Vidas' : 'Zerar Placar';
         el.btnResetScores.classList.remove('hidden');
         el.btnStart.classList.remove('hidden');
         el.waitMsg.classList.add('hidden');
@@ -1375,20 +1436,30 @@
         el.timerSelect.classList.add('hidden');
         el.timerGuest.classList.remove('hidden');
         el.timerGuest.textContent = `⏱️ ${currentRoom.debateSeconds || 90}s`;
+        el.scoringHost.classList.add('hidden');
+        el.livesCountWrap.classList.add('hidden');
+        el.scoringGuest.classList.remove('hidden');
+        el.scoringGuest.textContent = isLives ? `❤️ Vidas (${maxLives}❤️)` : '🏆 Pontos';
         el.btnResetScores.classList.add('hidden');
         el.btnStart.classList.add('hidden');
         el.waitMsg.classList.remove('hidden');
       }
 
-      // Lista ordenada por placar (empate mantém ordem de entrada)
-      const sorted = [...currentRoom.players].sort((a, b) => (b.score || 0) - (a.score || 0));
+      // Lista ordenada por vidas (no modo vidas) ou placar (no modo pontos)
+      const sorted = [...currentRoom.players].sort((a, b) => isLives
+        ? ((b.lives ?? maxLives) - (a.lives ?? maxLives))
+        : ((b.score || 0) - (a.score || 0)));
       const topScore = sorted[0]?.score || 0;
 
       el.playersList.innerHTML = sorted.map(p => {
         const isMe = p.name.toLowerCase() === localPlayer.name.toLowerCase();
-        const isLeader = topScore > 0 && (p.score || 0) === topScore;
+        const isLeader = !isLives && topScore > 0 && (p.score || 0) === topScore;
+        const lv = p.lives ?? maxLives;
+        const hearts = isLives
+          ? `${'❤️'.repeat(lv)}${'🖤'.repeat(Math.max(0, maxLives - lv))}`
+          : '';
         return `
-          <div class="glass-panel flex items-center justify-between p-3 rounded-xl border border-slate-800/80">
+          <div class="glass-panel flex items-center justify-between p-3 rounded-xl border ${isLives && lv === 0 ? 'border-rose-500/40 opacity-65' : 'border-slate-800/80'}">
             <div class="flex items-center gap-2.5 min-w-0">
               <div class="w-9 h-9 rounded-full border flex items-center justify-center font-black text-sm uppercase shrink-0 ${getAvatarColor(p.name)}">
                 ${escapeHtml(p.name.charAt(0))}
@@ -1401,11 +1472,12 @@
                 <div class="flex items-center gap-1.5 text-[10px] text-slate-400">
                   ${p.isHost ? '<span class="text-amber-300 font-bold">👑 Host</span>' : '<span>Jogador</span>'}
                   ${isLeader ? '<span class="text-emerald-300 font-bold">• Líder</span>' : ''}
+                  ${isLives && lv === 0 ? '<span class="text-rose-400 font-black">• 💀 Eliminado</span>' : ''}
                 </div>
               </div>
             </div>
             <div class="bg-slate-950 border border-slate-800 px-2.5 py-1 rounded-lg text-xs font-black text-amber-300 shrink-0">
-              ${p.score || 0} <span class="text-[9px] text-slate-500">pts</span>
+              ${isLives ? hearts : `${p.score || 0} <span class="text-[9px] text-slate-500">pts</span>`}
             </div>
           </div>
         `;
@@ -1573,7 +1645,9 @@
       }
 
       el.forbInputRow.classList.toggle('hidden', !isMyTurn);
-      el.btnForbSkip.classList.toggle('hidden', !(!f.finished && (localPlayer.isHost || isMyTurn)));
+      const isLives = currentRoom.scoringMode === 'vidas';
+      el.btnForbSkip.textContent = isLives ? 'Pular (-1 ❤️)' : 'Pular (-1 pt)';
+      el.btnForbSkip.classList.toggle('hidden', !(!f.finished && localPlayer.isHost));
       el.btnForbEnd.classList.toggle('hidden', !(!f.finished && localPlayer.isHost));
 
       el.forbSpokenList.innerHTML = (f.spoken || []).length === 0
@@ -1720,23 +1794,36 @@
       el.panelGuess.classList.add('hidden');
       el.resultCard.classList.remove('hidden');
       el.resultGuessBanner.classList.add('hidden');
+      const isLives = (data.scoringMode || (currentRoom && currentRoom.scoringMode)) === 'vidas';
+      const maxLives = data.startingLives || (currentRoom && currentRoom.startingLives) || 3;
+
+      if (data.championName) {
+        el.resultChampionBanner.classList.remove('hidden');
+        el.resultChampionBanner.textContent = `🏆 CAMPEÃO DA MESA: ${data.championName}! (Último sobrevivente)`;
+      } else {
+        el.resultChampionBanner.classList.add('hidden');
+      }
 
       if (data.mode === 'palavra_proibida') {
         el.resultWordsGrid.classList.remove('hidden');
-        el.resultCivilLabel.textContent = '✅ Palavra Correta (+3 pts)';
-        el.resultImpostorLabel.textContent = '💣 Palavra Proibida (Elimina!)';
+        el.resultCivilLabel.textContent = isLives ? '✅ Palavra Correta (Outros -1 ❤️)' : '✅ Palavra Correta (+3 pts)';
+        el.resultImpostorLabel.textContent = isLives ? '💣 Palavra Proibida (-1 ❤️)' : '💣 Palavra Proibida (Elimina!)';
         el.resultCivilWord.textContent = data.correctDisplay || '---';
         el.resultImpostorWord.textContent = data.forbiddenDisplay || '---';
 
         if (data.outcome === 'vitoria') {
           el.resultIcon.textContent = '🏆';
           el.resultTitle.textContent = `${data.actorName} cravou a CORRETA!`;
-          el.resultDesc.innerHTML = `Acertou <strong>"${escapeHtml(data.word)}"</strong> na categoria <strong>${escapeHtml(data.category)}</strong> e levou +3 pts!`;
+          el.resultDesc.innerHTML = isLives
+            ? `Acertou <strong>"${escapeHtml(data.word)}"</strong> e tirou 1 vida de todos os outros!`
+            : `Acertou <strong>"${escapeHtml(data.word)}"</strong> na categoria <strong>${escapeHtml(data.category)}</strong> e levou +3 pts!`;
           el.resultCard.className = 'glass-panel p-4 rounded-2xl border-2 border-emerald-500/50 space-y-3.5';
         } else if (data.outcome === 'proibida') {
           el.resultIcon.textContent = '💣';
           el.resultTitle.textContent = `${data.actorName} pisou na PROIBIDA!`;
-          el.resultDesc.innerHTML = `Falou <strong>"${escapeHtml(data.word)}"</strong> e explodiu! Todos os outros ganharam +2 pts!`;
+          el.resultDesc.innerHTML = isLives
+            ? `Falou <strong>"${escapeHtml(data.word)}"</strong> e perdeu <strong>1 vida (-1 ❤️)</strong>!`
+            : `Falou <strong>"${escapeHtml(data.word)}"</strong> e explodiu! Todos os outros ganharam +2 pts!`;
           el.resultCard.className = 'glass-panel p-4 rounded-2xl border-2 border-rose-500/50 space-y-3.5';
         } else {
           el.resultIcon.textContent = '⏹️';
@@ -1752,11 +1839,15 @@
           el.resultDesc.textContent = 'Ninguém votou nessa rodada.';
         } else if (data.isTie) {
           el.resultTitle.textContent = 'Empate no Topo!';
-          el.resultDesc.innerHTML = `<strong>${data.mostVoted.map(escapeHtml).join(' e ')}</strong> empataram com ${data.maxVotes}v (+${data.pointsAwarded} pts cada)!`;
+          el.resultDesc.innerHTML = isLives
+            ? `<strong>${data.mostVoted.map(escapeHtml).join(' e ')}</strong> empataram e salvaram suas vidas!`
+            : `<strong>${data.mostVoted.map(escapeHtml).join(' e ')}</strong> empataram com ${data.maxVotes}v (+${data.pointsAwarded} pts cada)!`;
         } else {
           el.resultTitle.textContent = `${data.mostVoted[0]} venceu!`;
           const entry = (data.entries || []).find(e => e.player === data.mostVoted[0]);
-          el.resultDesc.innerHTML = `Melhor resposta com a letra <strong>${escapeHtml(data.letter)}</strong>: <strong>“${escapeHtml(entry ? entry.word : '')}”</strong> (+${data.pointsAwarded} pts)!`;
+          el.resultDesc.innerHTML = isLives
+            ? `Melhor resposta com <strong>${escapeHtml(data.letter)}</strong>: <strong>“${escapeHtml(entry ? entry.word : '')}”</strong>! Os outros perderam -1 ❤️.`
+            : `Melhor resposta com a letra <strong>${escapeHtml(data.letter)}</strong>: <strong>“${escapeHtml(entry ? entry.word : '')}”</strong> (+${data.pointsAwarded} pts)!`;
         }
         el.resultCard.className = 'glass-panel p-4 rounded-2xl border-2 border-amber-400/60 space-y-3.5';
       } else {
@@ -1769,7 +1860,9 @@
         if (data.wasImpostorCaught) {
           el.resultIcon.textContent = '🏆';
           el.resultTitle.textContent = 'Impostor Descoberto!';
-          el.resultDesc.innerHTML = `A maioria pegou <strong>${escapeHtml(data.impostorName)}</strong> com ${data.maxVotes} voto(s)! (+2 pts para quem acertou)`;
+          el.resultDesc.innerHTML = isLives
+            ? `A maioria pegou <strong>${escapeHtml(data.impostorName)}</strong> (${data.maxVotes}v) — perdeu 1 vida!`
+            : `A maioria pegou <strong>${escapeHtml(data.impostorName)}</strong> com ${data.maxVotes} voto(s)! (+2 pts para quem acertou)`;
           el.resultCard.className = 'glass-panel p-4 rounded-2xl border-2 border-emerald-500/50 space-y-3.5';
         } else {
           el.resultIcon.textContent = '😈';
@@ -1779,7 +1872,9 @@
             : data.mostVoted && data.mostVoted.length > 0
               ? `Mais votado foi <strong>${escapeHtml(data.mostVoted.join(', '))}</strong> (${data.maxVotes}v).`
               : 'Ninguém recebeu votos.';
-          el.resultDesc.innerHTML = `${extra} O verdadeiro Impostor era <strong>${escapeHtml(data.impostorName)}</strong> (+3 pts)!`;
+          el.resultDesc.innerHTML = isLives
+            ? `${extra} O Impostor era <strong>${escapeHtml(data.impostorName)}</strong>! Civis que erraram perderam -1 ❤️.`
+            : `${extra} O verdadeiro Impostor era <strong>${escapeHtml(data.impostorName)}</strong> (+3 pts)!`;
           el.resultCard.className = 'glass-panel p-4 rounded-2xl border-2 border-rose-500/50 space-y-3.5';
         }
 
@@ -1788,7 +1883,9 @@
           el.resultGuessBanner.classList.remove('hidden');
           if (g.correct) {
             el.resultGuessBanner.className = 'rounded-xl p-2.5 text-center text-xs font-bold border bg-amber-400/15 border-amber-400/50 text-amber-200';
-            el.resultGuessBanner.innerHTML = `⚡ Contra-ataque! <strong>${escapeHtml(data.impostorName)}</strong> acertou o chute final e levou <strong>+2 pts</strong>!`;
+            el.resultGuessBanner.innerHTML = isLives
+              ? `⚡ Contra-ataque! <strong>${escapeHtml(data.impostorName)}</strong> acertou o chute final e <strong>SALVOU a vida!</strong>`
+              : `⚡ Contra-ataque! <strong>${escapeHtml(data.impostorName)}</strong> acertou o chute final e levou <strong>+2 pts</strong>!`;
           } else {
             el.resultGuessBanner.className = 'rounded-xl p-2.5 text-center text-xs font-bold border bg-slate-900 border-slate-700 text-slate-300';
             el.resultGuessBanner.innerHTML = `❌ Chute final de ${escapeHtml(data.impostorName)}: "${escapeHtml(g.guessed)}" (errou!).`;
@@ -1796,9 +1893,13 @@
         }
       }
 
-      const sorted = [...(data.players || [])].sort((a, b) => (b.score || 0) - (a.score || 0));
+      const sorted = [...(data.players || [])].sort((a, b) => isLives
+        ? ((b.lives ?? maxLives) - (a.lives ?? maxLives))
+        : ((b.score || 0) - (a.score || 0)));
       el.resultScoreboard.innerHTML = sorted.map((p, idx) => {
-        const delta = (data.scoreDelta && data.scoreDelta[p.name]) || 0;
+        const deltaPts = (data.scoreDelta && data.scoreDelta[p.name]) || 0;
+        const deltaLv = (data.livesDelta && data.livesDelta[p.name]) || 0;
+        const lv = p.lives ?? maxLives;
         const isImp = data.impostorName && p.name === data.impostorName;
         return `
           <div class="flex items-center justify-between text-xs bg-slate-950/80 border border-slate-800/80 px-3 py-2 rounded-xl">
@@ -1806,10 +1907,12 @@
               ${idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `${idx + 1}.`}
               ${escapeHtml(p.name)}
               ${isImp ? '<span class="text-[10px] text-rose-400 font-black ml-1">(IMPOSTOR)</span>' : ''}
+              ${isLives && lv === 0 ? '<span class="text-[10px] text-rose-500 font-black ml-1">💀</span>' : ''}
             </span>
             <span class="font-black text-amber-300">
-              ${delta > 0 ? `<span class="text-emerald-400 mr-1.5">+${delta}</span>` : ''}
-              ${p.score || 0} pts
+              ${isLives
+                ? `${deltaLv < 0 ? `<span class="text-rose-400 mr-1.5">${deltaLv} ❤️</span>` : ''}${'❤️'.repeat(lv)}${'🖤'.repeat(Math.max(0, maxLives - lv))}`
+                : `${deltaPts > 0 ? `<span class="text-emerald-400 mr-1.5">+${deltaPts}</span>` : ''}${p.score || 0} pts`}
             </span>
           </div>
         `;
@@ -1829,8 +1932,10 @@
         : `${data.impostorName} foi descoberto!`;
 
       el.guessSubtitle.textContent = amImpostor
-        ? 'Acerte qual era a pergunta/palavra secreta dos Civis para roubar +2 pontos!'
-        : `Aguarde: ${data.impostorName} tem 1 chance de chutar a informação dos Civis e levar +2 pontos!`;
+        ? ((currentRoom && currentRoom.scoringMode === 'vidas')
+            ? 'Acerte a informação dos Civis para SALVAR a sua vida!'
+            : 'Acerte qual era a pergunta/palavra secreta dos Civis para roubar +2 pontos!')
+        : `Aguarde: ${data.impostorName} tem 1 chance de chutar a informação dos Civis!`;
 
       if (amImpostor) {
         el.guessOptionsList.innerHTML = (data.guessOptions || []).map(opt => `
@@ -1983,6 +2088,11 @@
     socket.on('proibida_jogada', ({ player, word }) => {
       playTone(540, 0.08, 'sine', 0.05);
       showToast(`${player}: "${word}" — ACEITA e SEGURA! ✅`, 'success');
+    });
+
+    socket.on('proibida_pulada', ({ player, scoringMode }) => {
+      playTone(320, 0.1, 'triangle', 0.05);
+      showToast(`⏭️ ${player} pulou a vez (${scoringMode === 'vidas' ? '-1 ❤️' : '-1 pt'})`, 'info');
     });
 
     socket.on('proibida_resultado', (data) => {

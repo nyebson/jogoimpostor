@@ -47,6 +47,24 @@ const VALID_MODES = [
 ];
 const VALID_THEMES = ['misto', 'futebol', 'geral'];
 const VALID_TIMER_OPTIONS = [45, 60, 90, 120];
+const VALID_SCORING_MODES = ['pontos', 'vidas'];
+const DEFAULT_LIVES = 3;
+
+function getLivesChampion(room) {
+  if (room.scoringMode !== 'vidas') return null;
+  const alive = room.players.filter(p => (p.lives ?? room.startingLives) > 0);
+  if (alive.length === 1 && room.players.length >= 2) return alive[0].name;
+  return null;
+}
+
+function serializePlayers(room) {
+  return room.players.map(p => ({
+    name: p.name,
+    isHost: p.isHost,
+    score: p.score,
+    lives: p.lives ?? room.startingLives
+  }));
+}
 
 // Normaliza texto para comparação (remove acentos, caixa e pontuação extra)
 function normalizeText(str) {
@@ -105,6 +123,8 @@ function serializeRoom(room) {
     theme: room.theme,
     secretVoting: room.secretVoting,
     debateSeconds: room.debateSeconds,
+    scoringMode: room.scoringMode,
+    startingLives: room.startingLives,
     roundNumber: room.roundNumber,
     speakingOrder: room.speakingOrder,
     timer: room.timer,
@@ -152,11 +172,7 @@ function serializeRoom(room) {
       entries: room.letter.entries,
       finished: room.letter.finished
     } : null,
-    players: room.players.map(p => ({
-      name: p.name,
-      isHost: p.isHost,
-      score: p.score
-    }))
+    players: serializePlayers(room)
   };
 }
 
@@ -297,20 +313,36 @@ function finishVotingReveal(room) {
   // Caso especial: votação de vencedor no modo "Melhor por Letra!"
   if (room.mode === 'melhor_letra') {
     const scoreDelta = {};
-    room.players.forEach(p => { scoreDelta[p.name] = 0; });
+    const livesDelta = {};
+    room.players.forEach(p => { scoreDelta[p.name] = 0; livesDelta[p.name] = 0; });
     const pts = mostVotedPlayers.length === 1 ? 3 : 2;
     if (maxVotes > 0) {
-      mostVotedPlayers.forEach(name => {
-        const winner = room.players.find(p => p.name === name);
-        if (winner) {
-          winner.score += pts;
-          scoreDelta[winner.name] = pts;
+      if (room.scoringMode === 'vidas') {
+        // Todos fora do topo perdem 1 vida (se nem todos empataram)
+        if (mostVotedPlayers.length < room.players.length) {
+          room.players.forEach(p => {
+            if (!mostVotedPlayers.includes(p.name) && p.lives > 0) {
+              p.lives = Math.max(0, p.lives - 1);
+              livesDelta[p.name] = -1;
+            }
+          });
         }
-      });
+      } else {
+        mostVotedPlayers.forEach(name => {
+          const winner = room.players.find(p => p.name === name);
+          if (winner) {
+            winner.score += pts;
+            scoreDelta[winner.name] = pts;
+          }
+        });
+      }
     }
 
     const letterResult = {
       mode: 'melhor_letra',
+      scoringMode: room.scoringMode,
+      startingLives: room.startingLives,
+      championName: getLivesChampion(room),
       votes: { ...room.votes },
       voteCounts,
       mostVoted: mostVotedPlayers,
@@ -320,8 +352,9 @@ function finishVotingReveal(room) {
       prompt: room.letter ? room.letter.prompt : '',
       entries: room.letter ? room.letter.entries : [],
       scoreDelta,
+      livesDelta,
       pointsAwarded: maxVotes > 0 ? pts : 0,
-      players: room.players.map(p => ({ name: p.name, isHost: p.isHost, score: p.score }))
+      players: serializePlayers(room)
     };
 
     room.lastResult = letterResult;
@@ -341,9 +374,26 @@ function finishVotingReveal(room) {
   const wasImpostorCaught = mostVotedPlayers.length === 1 && mostVotedPlayers[0] === impostorName;
 
   const scoreDelta = {};
-  room.players.forEach(p => { scoreDelta[p.name] = 0; });
+  const livesDelta = {};
+  room.players.forEach(p => { scoreDelta[p.name] = 0; livesDelta[p.name] = 0; });
 
-  if (wasImpostorCaught) {
+  if (room.scoringMode === 'vidas') {
+    if (wasImpostorCaught) {
+      // Impostor perde 1 vida (se acertar o chute final, salva a vida!)
+      if (impostor && impostor.lives > 0) {
+        impostor.lives = Math.max(0, impostor.lives - 1);
+        livesDelta[impostor.name] = -1;
+      }
+    } else {
+      // Impostor escapou! Civis que erraram o voto perdem 1 vida
+      room.players.forEach(p => {
+        if (p.name !== impostorName && room.votes[p.name] !== impostorName && p.lives > 0) {
+          p.lives = Math.max(0, p.lives - 1);
+          livesDelta[p.name] = -1;
+        }
+      });
+    }
+  } else if (wasImpostorCaught) {
     // Civis que votaram no Impostor ganham +2
     room.players.forEach(p => {
       if (p.name !== impostorName && room.votes[p.name] === impostorName) {
@@ -371,6 +421,9 @@ function finishVotingReveal(room) {
   room.impostorGuessResult = null;
 
   const baseResult = {
+    scoringMode: room.scoringMode,
+    startingLives: room.startingLives,
+    championName: wasImpostorCaught ? null : getLivesChampion(room),
     votes: { ...room.votes },
     voteCounts,
     mostVoted: mostVotedPlayers,
@@ -385,8 +438,9 @@ function finishVotingReveal(room) {
     canImpostorGuess: wasImpostorCaught && guessOptions.length > 0,
     guessOptions,
     scoreDelta,
+    livesDelta,
     impostorGuessResult: null,
-    players: room.players.map(p => ({ name: p.name, isHost: p.isHost, score: p.score })),
+    players: serializePlayers(room),
     answers: room.mode === 'pergunta_secreta' ? { ...room.answers } : {}
   };
 
@@ -433,6 +487,8 @@ io.on('connection', (socket) => {
         theme: 'misto',           // Foco em futebol (~65%), mas não 100%!
         secretVoting: true,       // Votação secreta com contagem "3, 2, 1"
         debateSeconds: 90,
+        scoringMode: 'pontos',    // 'pontos' | 'vidas'
+        startingLives: DEFAULT_LIVES,
         roundNumber: 0,
         usedKeys: [],
         roundData: null,
@@ -462,6 +518,7 @@ io.on('connection', (socket) => {
             name,
             isHost: true,
             score: 0,
+            lives: DEFAULT_LIVES,
             role: null,
             word: null,
             clue: null,
@@ -510,6 +567,7 @@ io.on('connection', (socket) => {
         name,
         isHost: false,
         score: 0,
+        lives: room.startingLives,
         role: null,
         word: null,
         clue: null,
@@ -556,6 +614,22 @@ io.on('connection', (socket) => {
           room.timer.duration = secs;
         }
       }
+      if (cfg.scoringMode !== undefined) {
+        if (!VALID_SCORING_MODES.includes(cfg.scoringMode)) {
+          return callback && callback({ success: false, error: 'Sistema de pontuação inválido.' });
+        }
+        room.scoringMode = cfg.scoringMode;
+        if (cfg.scoringMode === 'vidas') {
+          room.players.forEach(p => { p.lives = room.startingLives; });
+        }
+      }
+      if (cfg.startingLives !== undefined) {
+        const lv = Number(cfg.startingLives);
+        if (lv === 3 || lv === 5) {
+          room.startingLives = lv;
+          room.players.forEach(p => { p.lives = lv; });
+        }
+      }
 
       console.log(`[CONFIG] Sala ${room.code}: modo=${room.mode} tema=${room.theme} secreta=${room.secretVoting} tempo=${room.debateSeconds}s`);
       broadcastRoom(room);
@@ -583,7 +657,10 @@ io.on('connection', (socket) => {
     if (!room || !player.isHost) {
       return callback && callback({ success: false, error: 'Apenas o host pode zerar o placar.' });
     }
-    room.players.forEach(p => { p.score = 0; });
+    room.players.forEach(p => {
+      p.score = 0;
+      p.lives = room.startingLives;
+    });
     broadcastRoom(room);
     if (callback) callback({ success: true });
   });
@@ -1052,9 +1129,16 @@ function emitAnswersRevealed(room) {
       const isCorrect = guess === correctAnswer;
 
       if (isCorrect) {
-        player.score += 2;
-        if (room.lastResult && room.lastResult.scoreDelta) {
-          room.lastResult.scoreDelta[player.name] = (room.lastResult.scoreDelta[player.name] || 0) + 2;
+        if (room.scoringMode === 'vidas') {
+          player.lives = Math.min(room.startingLives, (player.lives ?? 0) + 1);
+          if (room.lastResult && room.lastResult.livesDelta) {
+            room.lastResult.livesDelta[player.name] = 0;
+          }
+        } else {
+          player.score += 2;
+          if (room.lastResult && room.lastResult.scoreDelta) {
+            room.lastResult.scoreDelta[player.name] = (room.lastResult.scoreDelta[player.name] || 0) + 2;
+          }
         }
       }
 
@@ -1069,8 +1153,9 @@ function emitAnswersRevealed(room) {
         ...room.lastResult,
         civilWord: correctAnswer,
         canImpostorGuess: false,
+        championName: getLivesChampion(room),
         impostorGuessResult: room.impostorGuessResult,
-        players: room.players.map(p => ({ name: p.name, isHost: p.isHost, score: p.score }))
+        players: serializePlayers(room)
       };
 
       io.to(room.code).emit('resultado_chute_impostor', room.lastResult);
@@ -1115,19 +1200,32 @@ function emitAnswersRevealed(room) {
       const isForbidden = forbiddenList.includes(norm);
 
       const scoreDelta = {};
-      room.players.forEach(p => { scoreDelta[p.name] = 0; });
+      const livesDelta = {};
+      room.players.forEach(p => { scoreDelta[p.name] = 0; livesDelta[p.name] = 0; });
 
       if (isCorrect) {
         room.forbidden.spoken.push({ player: player.name, word: raw, status: 'correta' });
         room.forbidden.finished = true;
         room.forbidden.outcome = 'vitoria';
         room.forbidden.winnerName = player.name;
-        player.score += 3;
-        scoreDelta[player.name] = 3;
+        if (room.scoringMode === 'vidas') {
+          room.players.forEach(p => {
+            if (p.name !== player.name && p.lives > 0) {
+              p.lives = Math.max(0, p.lives - 1);
+              livesDelta[p.name] = -1;
+            }
+          });
+        } else {
+          player.score += 3;
+          scoreDelta[player.name] = 3;
+        }
         room.phase = 'resultado';
         clearRoomTimer(room);
 
         io.to(room.code).emit('proibida_resultado', {
+          scoringMode: room.scoringMode,
+          startingLives: room.startingLives,
+          championName: getLivesChampion(room),
           outcome: 'vitoria',
           actorName: player.name,
           word: raw,
@@ -1135,23 +1233,34 @@ function emitAnswersRevealed(room) {
           correctDisplay: room.roundData.correctDisplay,
           forbiddenDisplay: room.roundData.forbiddenDisplay,
           scoreDelta,
-          players: room.players.map(p => ({ name: p.name, isHost: p.isHost, score: p.score }))
+          livesDelta,
+          players: serializePlayers(room)
         });
       } else if (isForbidden) {
         room.forbidden.spoken.push({ player: player.name, word: raw, status: 'proibida' });
         room.forbidden.finished = true;
         room.forbidden.outcome = 'proibida';
         room.forbidden.loserName = player.name;
-        room.players.forEach(p => {
-          if (p.name !== player.name) {
-            p.score += 2;
-            scoreDelta[p.name] = 2;
+        if (room.scoringMode === 'vidas') {
+          if (player.lives > 0) {
+            player.lives = Math.max(0, player.lives - 1);
+            livesDelta[player.name] = -1;
           }
-        });
+        } else {
+          room.players.forEach(p => {
+            if (p.name !== player.name) {
+              p.score += 2;
+              scoreDelta[p.name] = 2;
+            }
+          });
+        }
         room.phase = 'resultado';
         clearRoomTimer(room);
 
         io.to(room.code).emit('proibida_resultado', {
+          scoringMode: room.scoringMode,
+          startingLives: room.startingLives,
+          championName: getLivesChampion(room),
           outcome: 'proibida',
           actorName: player.name,
           word: raw,
@@ -1159,7 +1268,8 @@ function emitAnswersRevealed(room) {
           correctDisplay: room.roundData.correctDisplay,
           forbiddenDisplay: room.roundData.forbiddenDisplay,
           scoreDelta,
-          players: room.players.map(p => ({ name: p.name, isHost: p.isHost, score: p.score }))
+          livesDelta,
+          players: serializePlayers(room)
         });
       } else {
         // Entra em revisão do grupo (VAR da Resenha!) antes de passar o turno
@@ -1248,12 +1358,24 @@ function emitAnswersRevealed(room) {
     if (!room || room.mode !== 'palavra_proibida' || !room.forbidden || room.forbidden.finished) {
       return callback && callback({ success: false, error: 'Ação indisponível.' });
     }
-    const current = room.forbidden.turnOrder[room.forbidden.turnIndex];
-    if (!player.isHost && current !== player.name) {
-      return callback && callback({ success: false, error: 'Não é sua vez.' });
+    if (!player.isHost) {
+      return callback && callback({ success: false, error: 'Apenas o host pode pular a vez.' });
+    }
+    const skippedName = room.forbidden.turnOrder[room.forbidden.turnIndex];
+    const skippedPlayer = room.players.find(p => p.name === skippedName);
+    if (skippedPlayer) {
+      if (room.scoringMode === 'vidas') {
+        skippedPlayer.lives = Math.max(0, (skippedPlayer.lives ?? room.startingLives) - 1);
+      } else {
+        skippedPlayer.score = Math.max(0, skippedPlayer.score - 1);
+      }
     }
     room.forbidden.pending = null;
     room.forbidden.turnIndex = (room.forbidden.turnIndex + 1) % room.forbidden.turnOrder.length;
+    io.to(room.code).emit('proibida_pulada', {
+      player: skippedName,
+      scoringMode: room.scoringMode
+    });
     broadcastRoom(room);
     if (callback) callback({ success: true });
   });
@@ -1268,9 +1390,13 @@ function emitAnswersRevealed(room) {
     room.phase = 'resultado';
     clearRoomTimer(room);
     const scoreDelta = {};
-    room.players.forEach(p => { scoreDelta[p.name] = 0; });
+    const livesDelta = {};
+    room.players.forEach(p => { scoreDelta[p.name] = 0; livesDelta[p.name] = 0; });
 
     io.to(room.code).emit('proibida_resultado', {
+      scoringMode: room.scoringMode,
+      startingLives: room.startingLives,
+      championName: null,
       outcome: 'encerrada',
       actorName: null,
       word: null,
@@ -1278,7 +1404,8 @@ function emitAnswersRevealed(room) {
       correctDisplay: room.roundData.correctDisplay,
       forbiddenDisplay: room.roundData.forbiddenDisplay,
       scoreDelta,
-      players: room.players.map(p => ({ name: p.name, isHost: p.isHost, score: p.score }))
+      livesDelta,
+      players: serializePlayers(room)
     });
     broadcastRoom(room);
     if (callback) callback({ success: true });
