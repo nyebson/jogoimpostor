@@ -580,7 +580,7 @@
       },
       palavra_secreta: {
         label: '🔤 Palavra Secreta',
-        desc: 'Civis e Impostor recebem palavras parecidas (diferença sutil). Fale uma pista sem entregar!'
+        desc: 'Modo às cegas (Undercover): ninguém sabe se tem a palavra diferente até a revelação dos votos!'
       },
       locais_funcoes: {
         label: '🏟️ Locais & Funções',
@@ -1567,7 +1567,9 @@
 
       const isBlind = Boolean(data.blindMode);
       const isImpostor = !isBlind && data.role === 'Impostor';
-      el.roleBadge.textContent = isBlind ? 'PERGUNTA SECRETA' : data.role;
+      el.roleBadge.textContent = isBlind
+        ? (data.mode === 'palavra_secreta' ? 'PALAVRA SECRETA' : 'PERGUNTA SECRETA')
+        : data.role;
       el.roleBadge.className = isBlind
         ? 'px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-widest bg-violet-500/20 text-violet-200 border border-violet-400/40'
         : isImpostor

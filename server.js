@@ -586,12 +586,12 @@ io.on('connection', (socket) => {
           if (idx === impostorIndex) {
             p.role = 'Impostor';
             p.word = pair.impostor;
-            p.clue = 'Sua palavra é parecida com a dos Civis (ela já é a sua dica!). Dê pistas amplas e descubra a deles.';
+            p.clue = 'Descreva sua palavra com cuidado sem entregá-la. Ninguém sabe se tem a palavra diferente até a revelação!';
             p.extraTag = 'DIFERENÇA SUTIL';
           } else {
             p.role = 'Civil';
             p.word = pair.civil;
-            p.clue = 'Descreva com cuidado — fale algo que diferencie sua palavra sem entregá-la de bandeja.';
+            p.clue = 'Descreva sua palavra com cuidado sem entregá-la. Ninguém sabe se tem a palavra diferente até a revelação!';
             p.extraTag = 'DIFERENÇA SUTIL';
           }
         });
@@ -663,7 +663,7 @@ io.on('connection', (socket) => {
       );
 
       room.players.forEach(p => {
-        const isBlind = room.mode === 'pergunta_secreta';
+        const isBlind = room.mode === 'pergunta_secreta' || room.mode === 'palavra_secreta';
         io.to(p.id).emit('jogo_iniciado', {
           mode: room.mode,
           phase: room.phase,
