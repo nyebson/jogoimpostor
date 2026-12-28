@@ -133,7 +133,14 @@
         <div id="view-ai-deck" class="space-y-3 hidden">
           <div id="ai-status-banner" class="rounded-xl p-2.5 text-[11px] leading-snug border"></div>
           <div class="space-y-2">
-            <label for="input-ai-topic" class="block text-[10px] font-black uppercase tracking-wider text-slate-400">Tema das Cartas Inéditas</label>
+            <label for="input-ai-pin" class="block text-[10px] font-black uppercase tracking-wider text-slate-400">🔒 PIN Secreto do Dono</label>
+            <input type="password" id="input-ai-pin" maxlength="32" autocomplete="off" placeholder="Digite seu PIN secreto..."
+              class="w-full bg-slate-950 border border-slate-800 focus:border-fuchsia-400 rounded-xl py-2.5 px-3 text-sm text-white placeholder-slate-500 focus:outline-none font-semibold">
+            <label class="flex items-center gap-2 text-[11px] text-slate-400 select-none cursor-pointer">
+              <input type="checkbox" id="chk-remember-pin" class="rounded accent-violet-500">
+              <span>Lembrar PIN só neste dispositivo</span>
+            </label>
+            <label for="input-ai-topic" class="block text-[10px] font-black uppercase tracking-wider text-slate-400 pt-1">Tema das Cartas Inéditas</label>
             <input type="text" id="input-ai-topic" maxlength="80" placeholder="Ex: Libertadores, Copa 2002, Animes, Série B..."
               class="w-full bg-slate-950 border border-slate-800 focus:border-amber-400 rounded-xl py-2.5 px-3 text-sm text-white placeholder-slate-500 focus:outline-none font-semibold">
             <div class="flex items-center justify-between gap-2">
@@ -869,6 +876,8 @@
       customFields: document.getElementById('custom-form-fields'),
       btnSaveCustom: document.getElementById('btn-save-custom-card'),
       aiStatusBanner: document.getElementById('ai-status-banner'),
+      inputAIPin: document.getElementById('input-ai-pin'),
+      chkRememberPin: document.getElementById('chk-remember-pin'),
       inputAITopic: document.getElementById('input-ai-topic'),
       btnGenerateAI: document.getElementById('btn-generate-ai'),
       customQueueTitle: document.getElementById('custom-queue-title'),
@@ -992,6 +1001,7 @@
 
     const HISTORY_KEY = 'resenha_history_v1';
     const CUSTOM_DECKS_KEY = 'resenha_custom_decks_v1';
+    const AI_PIN_KEY = 'resenha_ai_pin_v1';
 
     function loadJSON(key, fallback) {
       try {
@@ -1429,15 +1439,21 @@
         </div>
       `).join('');
 
-      // Status da IA
-      if (currentRoom.aiEnabled) {
+      // Status da IA + PIN
+      const savedPin = localStorage.getItem(AI_PIN_KEY) || '';
+      if (savedPin && !el.inputAIPin.value) {
+        el.inputAIPin.value = savedPin;
+        el.chkRememberPin.checked = true;
+      }
+      if (currentRoom.aiEnabled && currentRoom.aiPinConfigured) {
         el.aiStatusBanner.className = 'rounded-xl p-2.5 text-[11px] leading-snug border bg-emerald-500/10 border-emerald-500/35 text-emerald-200';
-        el.aiStatusBanner.innerHTML = '✅ <strong>IA Gemini conectada!</strong> Digite qualquer tema para gerar cartas inéditas direto na fila deste modo.';
-        el.btnGenerateAI.removeAttribute('disabled');
+        el.aiStatusBanner.innerHTML = '🔒 <strong>IA conectada e protegida por PIN!</strong> Só quem tem o PIN secreto consegue gerar cartas.';
+      } else if (currentRoom.aiEnabled && !currentRoom.aiPinConfigured) {
+        el.aiStatusBanner.className = 'rounded-xl p-2.5 text-[11px] leading-snug border bg-rose-500/10 border-rose-500/35 text-rose-200';
+        el.aiStatusBanner.innerHTML = '🛡️ <strong>Chave travada por segurança:</strong> adicione também <code>AI_PIN</code> no <strong>Render → Environment</strong> para liberar apenas para você.';
       } else {
         el.aiStatusBanner.className = 'rounded-xl p-2.5 text-[11px] leading-snug border bg-amber-400/10 border-amber-400/35 text-amber-200';
-        el.aiStatusBanner.innerHTML = '🔑 <strong>Falta ativar a chave gratuita:</strong> no painel do <strong>Render → Environment</strong>, adicione <code>GEMINI_API_KEY</code> (gerada grátis no Google AI Studio) e salve.';
-        el.btnGenerateAI.removeAttribute('disabled');
+        el.aiStatusBanner.innerHTML = '🔑 <strong>Ative no Render → Environment:</strong> adicione <code>GEMINI_API_KEY</code> (chave grátis do Google AI Studio) e <code>AI_PIN</code> (sua senha secreta).';
       }
 
       // Fila atual do modo
@@ -1534,11 +1550,22 @@
 
     el.btnGenerateAI.addEventListener('click', () => {
       if (!currentRoom || !localPlayer.isHost) return;
+      const pin = el.inputAIPin.value.trim();
+      if (!pin) {
+        showToast('Digite seu PIN secreto primeiro!', 'error');
+        el.inputAIPin.focus();
+        return;
+      }
+      if (el.chkRememberPin.checked) {
+        localStorage.setItem(AI_PIN_KEY, pin);
+      } else {
+        localStorage.removeItem(AI_PIN_KEY);
+      }
       const topic = el.inputAITopic.value.trim() || 'Futebol Brasileiro e Mundial';
       el.btnGenerateAI.setAttribute('disabled', 'true');
       el.btnGenerateAI.innerHTML = '<span>⏳ Gerando com IA...</span>';
 
-      socket.emit('gerar_carta_ia', { mode: currentRoom.mode, topic, count: selectedAICount }, (res) => {
+      socket.emit('gerar_carta_ia', { mode: currentRoom.mode, topic, count: selectedAICount, pin }, (res) => {
         el.btnGenerateAI.removeAttribute('disabled');
         el.btnGenerateAI.innerHTML = '<span>✨ Gerar Rodadas Inéditas</span>';
         if (res.success) {
@@ -1547,6 +1574,7 @@
           renderDeckModal();
           showToast(`✨ ${res.added} rodada(s) inédita(s) criada(s) na fila!`, 'success');
         } else {
+          if (res.invalidPin) localStorage.removeItem(AI_PIN_KEY);
           showToast(res.error, 'error');
         }
       });

@@ -1,10 +1,49 @@
 // Gerador opcional de rodadas inéditas usando a Gemini REST API (Node 18+ fetch nativo)
-// Requer a variável de ambiente GEMINI_API_KEY (ex.: configurada no Render ou localmente).
+// Requer GEMINI_API_KEY e AI_PIN configurados no ambiente (ex.: Render -> Environment).
+const crypto = require('crypto');
 
 const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const pinFailures = new Map(); // socketId -> { count, lockedUntil }
 
 function isAIConfigured() {
   return Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 10);
+}
+
+function isAIPinConfigured() {
+  return Boolean(process.env.AI_PIN && process.env.AI_PIN.trim().length >= 3);
+}
+
+function verifyAIPin(socketId, inputPin) {
+  if (!isAIPinConfigured()) {
+    return { ok: false, error: 'Defina também a variável AI_PIN no Render (mín. 3 caracteres) para proteger sua chave.' };
+  }
+
+  const now = Date.now();
+  const state = pinFailures.get(socketId);
+  if (state && state.lockedUntil > now) {
+    const secs = Math.ceil((state.lockedUntil - now) / 1000);
+    return { ok: false, error: `Muitas tentativas de PIN errado. Aguarde ${secs}s.` };
+  }
+
+  const expected = Buffer.from(process.env.AI_PIN.trim(), 'utf8');
+  const provided = Buffer.from(String(inputPin || '').trim(), 'utf8');
+
+  let match = false;
+  if (expected.length === provided.length && expected.length > 0) {
+    match = crypto.timingSafeEqual(expected, provided);
+  }
+
+  if (match) {
+    pinFailures.delete(socketId);
+    return { ok: true };
+  }
+
+  const nextCount = (state ? state.count : 0) + 1;
+  pinFailures.set(socketId, {
+    count: nextCount,
+    lockedUntil: nextCount >= 5 ? now + 60_000 : 0
+  });
+  return { ok: false, error: 'PIN secreto incorreto!' };
 }
 
 function buildPromptForMode(mode, topic, count) {
@@ -174,6 +213,8 @@ async function generateCardsWithGemini({ mode, topic, count = 3 }) {
 
 module.exports = {
   isAIConfigured,
+  isAIPinConfigured,
+  verifyAIPin,
   generateCardsWithGemini,
   sanitizeCard
 };

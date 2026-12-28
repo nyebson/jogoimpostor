@@ -16,6 +16,8 @@ const {
 } = require('./data/content');
 const {
   isAIConfigured,
+  isAIPinConfigured,
+  verifyAIPin,
   generateCardsWithGemini,
   sanitizeCard
 } = require('./data/aiGenerator');
@@ -132,6 +134,7 @@ function serializeRoom(room) {
     startingLives: room.startingLives,
     roundNumber: room.roundNumber,
     aiEnabled: isAIConfigured(),
+    aiPinConfigured: isAIPinConfigured(),
     customDeckCount: (room.customDecks[room.mode] || []).length,
     customDeckCounts: Object.fromEntries(VALID_MODES.map(m => [m, (room.customDecks[m] || []).length])),
     historyCount: room.usedKeysByMode[room.mode] ? room.usedKeysByMode[room.mode].size : 0,
@@ -748,8 +751,8 @@ io.on('connection', (socket) => {
     if (callback) callback({ success: true, customDecks: room.customDecks });
   });
 
-  // Gerador com IA (Gemini API) — cria cartas inéditas sobre qualquer tema e coloca na fila!
-  socket.on('gerar_carta_ia', async ({ mode, topic, count }, callback) => {
+  // Gerador com IA (Gemini API) — protegido por AI_PIN secreto do dono!
+  socket.on('gerar_carta_ia', async ({ mode, topic, count, pin }, callback) => {
     try {
       const { room, player } = findRoomBySocketId(socket.id);
       if (!room || !player.isHost) {
@@ -759,8 +762,12 @@ io.on('connection', (socket) => {
         return callback({
           success: false,
           notConfigured: true,
-          error: 'Configure a variável GEMINI_API_KEY no Render (ou ambiente local) para ativar a IA.'
+          error: 'Configure GEMINI_API_KEY e AI_PIN no Render (Environment) para ativar a IA.'
         });
+      }
+      const pinCheck = verifyAIPin(socket.id, pin);
+      if (!pinCheck.ok) {
+        return callback({ success: false, invalidPin: true, error: pinCheck.error });
       }
       const targetMode = VALID_MODES.includes(mode) ? mode : room.mode;
       const generated = await generateCardsWithGemini({
