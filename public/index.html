@@ -478,6 +478,27 @@
               Falar!
             </button>
           </div>
+          <!-- Card do VAR da Resenha (Aprovação dos outros jogadores) -->
+          <div id="forb-pending-box" class="hidden rounded-xl p-3 bg-violet-950/70 border-2 border-amber-400/60 space-y-2.5 text-center">
+            <span class="text-[10px] font-black uppercase tracking-[0.2em] text-amber-300 block">📺 VAR da Resenha</span>
+            <p class="text-xs text-slate-200 leading-snug">
+              <strong id="forb-pending-player" class="text-violet-200">---</strong> falou:
+              <strong id="forb-pending-word" class="block text-lg font-black text-amber-300 mt-0.5">---</strong>
+            </p>
+            <p id="forb-pending-status" class="text-[10px] font-bold text-slate-400">Vale nessa categoria?</p>
+            <div id="forb-pending-btns" class="grid grid-cols-2 gap-2">
+              <button id="btn-forb-approve" type="button" class="py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs active:scale-95 transition-all">
+                ✅ Vale!
+              </button>
+              <button id="btn-forb-reject" type="button" class="py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-black text-xs active:scale-95 transition-all">
+                ❌ Não vale
+              </button>
+            </div>
+            <div id="forb-pending-host-btns" class="hidden flex gap-2 justify-center pt-1 border-t border-slate-800/80">
+              <button id="btn-forb-force-yes" type="button" class="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300">Aprovar (Host)</button>
+              <button id="btn-forb-force-no" type="button" class="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-rose-500/20 border border-rose-500/40 text-rose-300">Anular (Host)</button>
+            </div>
+          </div>
           <div class="flex gap-2 justify-end">
             <button id="btn-forb-skip" type="button" class="hidden text-[10px] font-bold px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 hover:text-white">Pular vez</button>
             <button id="btn-forb-end" type="button" class="hidden text-[10px] font-bold px-2.5 py-1.5 rounded-lg bg-slate-900 border border-rose-500/40 text-rose-300 hover:text-rose-200">Encerrar &amp; Revelar</button>
@@ -781,6 +802,16 @@
       btnForbSkip: document.getElementById('btn-forb-skip'),
       btnForbEnd: document.getElementById('btn-forb-end'),
       forbSpokenList: document.getElementById('forb-spoken-list'),
+      forbPendingBox: document.getElementById('forb-pending-box'),
+      forbPendingPlayer: document.getElementById('forb-pending-player'),
+      forbPendingWord: document.getElementById('forb-pending-word'),
+      forbPendingStatus: document.getElementById('forb-pending-status'),
+      forbPendingBtns: document.getElementById('forb-pending-btns'),
+      btnForbApprove: document.getElementById('btn-forb-approve'),
+      btnForbReject: document.getElementById('btn-forb-reject'),
+      forbPendingHostBtns: document.getElementById('forb-pending-host-btns'),
+      btnForbForceYes: document.getElementById('btn-forb-force-yes'),
+      btnForbForceNo: document.getElementById('btn-forb-force-no'),
       // Melhor por Letra
       panelLetter: document.getElementById('panel-letter'),
       letterBig: document.getElementById('letter-big'),
@@ -1238,6 +1269,18 @@
     el.inputForbWord.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendForbWord(); });
     el.btnForbSkip.addEventListener('click', () => socket.emit('proibida_pular'));
     el.btnForbEnd.addEventListener('click', () => socket.emit('proibida_encerrar'));
+    el.btnForbApprove.addEventListener('click', () => {
+      socket.emit('proibida_avaliar', { approve: true }, (res) => {
+        if (!res.success) showToast(res.error, 'error');
+      });
+    });
+    el.btnForbReject.addEventListener('click', () => {
+      socket.emit('proibida_avaliar', { approve: false }, (res) => {
+        if (!res.success) showToast(res.error, 'error');
+      });
+    });
+    el.btnForbForceYes.addEventListener('click', () => socket.emit('proibida_forcar_decisao', { approve: true }));
+    el.btnForbForceNo.addEventListener('click', () => socket.emit('proibida_forcar_decisao', { approve: false }));
 
     // Controles Melhor por Letra
     function sendLetterWord() {
@@ -1487,7 +1530,8 @@
       el.forbCorrectText.textContent = f.finished ? (f.correctDisplay || '---') : '?';
       el.forbForbiddenText.textContent = f.finished ? (f.forbiddenDisplay || '---') : '?';
 
-      const isMyTurn = !f.finished && f.currentPlayer === localPlayer.name;
+      const pending = f.pending || null;
+      const isMyTurn = !f.finished && !pending && f.currentPlayer === localPlayer.name;
       if (f.finished) {
         el.forbTurnLabel.textContent = f.outcome === 'vitoria'
           ? `🏆 ${f.winnerName} acertou a palavra CORRETA!`
@@ -1495,12 +1539,37 @@
             ? `💣 ${f.loserName} pisou na PROIBIDA!`
             : 'Rodada encerrada pelo Host.';
         el.forbTurnLabel.className = 'text-center text-xs font-black text-white py-2 px-3 rounded-xl bg-slate-900 border border-slate-700';
+      } else if (pending) {
+        el.forbTurnLabel.textContent = `📺 VAR analisando a resposta de ${pending.player}...`;
+        el.forbTurnLabel.className = 'text-center text-xs font-black text-amber-300 py-2 px-3 rounded-xl bg-amber-400/10 border border-amber-400/40 animate-pulse';
       } else if (isMyTurn) {
         el.forbTurnLabel.textContent = '🔥 SUA VEZ! Fale uma palavra da categoria!';
         el.forbTurnLabel.className = 'text-center text-xs font-black text-emerald-300 py-2 px-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 animate-pulse';
       } else {
         el.forbTurnLabel.textContent = `Aguardando a vez de ${f.currentPlayer || '...'}`;
         el.forbTurnLabel.className = 'text-center text-xs font-bold text-amber-300 py-2 px-3 rounded-xl bg-slate-950/80 border border-slate-800';
+      }
+
+      if (pending && !f.finished) {
+        el.forbPendingBox.classList.remove('hidden');
+        el.forbPendingPlayer.textContent = pending.player;
+        el.forbPendingWord.textContent = `“${pending.word}”`;
+        const isSpeaker = pending.player === localPlayer.name;
+        const myEval = pending.votes ? pending.votes[localPlayer.name] : undefined;
+        const yesCount = Object.values(pending.votes || {}).filter(Boolean).length;
+        const noCount = Object.values(pending.votes || {}).filter(v => !v).length;
+
+        el.forbPendingBtns.classList.toggle('hidden', isSpeaker);
+        el.forbPendingHostBtns.classList.toggle('hidden', !(localPlayer.isHost && isSpeaker));
+        if (isSpeaker) {
+          el.forbPendingStatus.textContent = `Aguardando avaliação dos outros (✅ ${yesCount} • ❌ ${noCount} / ${pending.needed} p/ decidir)`;
+        } else if (myEval !== undefined) {
+          el.forbPendingStatus.textContent = `Você votou: ${myEval ? '✅ Vale' : '❌ Não vale'} (✅ ${yesCount} • ❌ ${noCount} / ${pending.needed})`;
+        } else {
+          el.forbPendingStatus.textContent = `Vale em "${f.category}"? (precisa de ${pending.needed} voto(s))`;
+        }
+      } else {
+        el.forbPendingBox.classList.add('hidden');
       }
 
       el.forbInputRow.classList.toggle('hidden', !isMyTurn);
@@ -1901,9 +1970,19 @@
       clearCanvasLocal();
     });
 
+    socket.on('proibida_pendente', ({ player, word }) => {
+      playTone(460, 0.09, 'triangle', 0.06);
+      showToast(`📺 VAR! Avalie "${word}" de ${player}.`, 'info');
+    });
+
+    socket.on('proibida_recusada', ({ player, word }) => {
+      playWhistle();
+      showToast(`❌ VAR anulou "${word}"! ${player}, tente outra!`, 'error');
+    });
+
     socket.on('proibida_jogada', ({ player, word }) => {
       playTone(540, 0.08, 'sine', 0.05);
-      showToast(`${player}: "${word}" — SEGURA! ✅`, 'success');
+      showToast(`${player}: "${word}" — ACEITA e SEGURA! ✅`, 'success');
     });
 
     socket.on('proibida_resultado', (data) => {

@@ -133,6 +133,12 @@ function serializeRoom(room) {
       turnIndex: room.forbidden.turnIndex,
       currentPlayer: room.forbidden.turnOrder[room.forbidden.turnIndex] || null,
       spoken: room.forbidden.spoken,
+      pending: room.forbidden.pending ? {
+        player: room.forbidden.pending.player,
+        word: room.forbidden.pending.word,
+        votes: room.forbidden.pending.votes,
+        needed: Math.floor(Math.max(1, room.players.length - 1) / 2) + 1
+      } : null,
       finished: room.forbidden.finished,
       outcome: room.forbidden.outcome,
       winnerName: room.forbidden.winnerName,
@@ -746,6 +752,7 @@ io.on('connection', (socket) => {
           turnOrder: shuffle(room.players.map(p => p.name)),
           turnIndex: 0,
           spoken: [],
+          pending: null,
           finished: false,
           outcome: null,
           winnerName: null,
@@ -1082,6 +1089,9 @@ function emitAnswersRevealed(room) {
       if (!room || room.state !== 'jogando' || room.mode !== 'palavra_proibida' || !room.forbidden || room.forbidden.finished) {
         return callback({ success: false, error: 'A rodada não está disponível.' });
       }
+      if (room.forbidden.pending) {
+        return callback({ success: false, error: 'Aguarde os jogadores aprovarem ou recusarem a palavra atual!' });
+      }
       const current = room.forbidden.turnOrder[room.forbidden.turnIndex];
       if (current !== player.name) {
         return callback({ success: false, error: `Não é sua vez! Aguarde ${current}.` });
@@ -1152,17 +1162,85 @@ function emitAnswersRevealed(room) {
           players: room.players.map(p => ({ name: p.name, isHost: p.isHost, score: p.score }))
         });
       } else {
-        room.forbidden.spoken.push({ player: player.name, word: raw, status: 'segura' });
-        room.forbidden.turnIndex = (room.forbidden.turnIndex + 1) % room.forbidden.turnOrder.length;
-        io.to(room.code).emit('proibida_jogada', { player: player.name, word: raw, status: 'segura' });
+        // Entra em revisão do grupo (VAR da Resenha!) antes de passar o turno
+        room.forbidden.pending = {
+          player: player.name,
+          word: raw,
+          votes: {}
+        };
+        io.to(room.code).emit('proibida_pendente', { player: player.name, word: raw });
       }
 
       broadcastRoom(room);
-      callback({ success: true, status: isCorrect ? 'correta' : isForbidden ? 'proibida' : 'segura' });
+      callback({ success: true, status: isCorrect ? 'correta' : isForbidden ? 'proibida' : 'pendente' });
     } catch (err) {
       console.error('[ERRO proibida_falar]', err);
       callback({ success: false, error: 'Erro ao registrar palavra.' });
     }
+  });
+
+  // Helper para concluir decisão do VAR na Palavra Proibida
+  function resolveForbiddenPending(room, approved) {
+    if (!room.forbidden || !room.forbidden.pending) return;
+    const { player: speaker, word } = room.forbidden.pending;
+    room.forbidden.pending = null;
+
+    if (approved) {
+      room.forbidden.spoken.push({ player: speaker, word, status: 'segura' });
+      room.forbidden.turnIndex = (room.forbidden.turnIndex + 1) % room.forbidden.turnOrder.length;
+      io.to(room.code).emit('proibida_jogada', { player: speaker, word, status: 'segura' });
+    } else {
+      io.to(room.code).emit('proibida_recusada', { player: speaker, word });
+    }
+    broadcastRoom(room);
+  }
+
+  // Outros jogadores aprovam ou recusam a palavra dita
+  socket.on('proibida_avaliar', ({ approve }, callback) => {
+    try {
+      const { room, player } = findRoomBySocketId(socket.id);
+      if (!room || room.mode !== 'palavra_proibida' || !room.forbidden || !room.forbidden.pending || room.forbidden.finished) {
+        return callback({ success: false, error: 'Não há palavra aguardando avaliação.' });
+      }
+      if (room.forbidden.pending.player === player.name) {
+        return callback({ success: false, error: 'Você não pode aprovar a própria palavra!' });
+      }
+
+      const isApprove = Boolean(approve);
+      room.forbidden.pending.votes[player.name] = isApprove;
+
+      const values = Object.values(room.forbidden.pending.votes);
+      const yesCount = values.filter(Boolean).length;
+      const noCount = values.filter(v => !v).length;
+      const othersCount = Math.max(1, room.players.length - 1);
+      const needed = Math.floor(othersCount / 2) + 1;
+
+      if (yesCount >= needed) {
+        resolveForbiddenPending(room, true);
+      } else if (noCount >= needed) {
+        resolveForbiddenPending(room, false);
+      } else if (values.length >= othersCount) {
+        // Empate raro (ex: 1x1 com 3 jogadores): recusa por segurança para exigir palavra indiscutível
+        resolveForbiddenPending(room, yesCount > noCount);
+      } else {
+        broadcastRoom(room);
+      }
+
+      callback({ success: true });
+    } catch (err) {
+      console.error('[ERRO proibida_avaliar]', err);
+      callback({ success: false, error: 'Erro ao registrar avaliação.' });
+    }
+  });
+
+  // Host pode desempatar / forçar decisão do VAR se alguém travar
+  socket.on('proibida_forcar_decisao', ({ approve }, callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || !player.isHost || room.mode !== 'palavra_proibida' || !room.forbidden || !room.forbidden.pending) {
+      return callback && callback({ success: false, error: 'Apenas o host pode decidir agora.' });
+    }
+    resolveForbiddenPending(room, Boolean(approve));
+    if (callback) callback({ success: true });
   });
 
   socket.on('proibida_pular', (callback) => {
@@ -1174,6 +1252,7 @@ function emitAnswersRevealed(room) {
     if (!player.isHost && current !== player.name) {
       return callback && callback({ success: false, error: 'Não é sua vez.' });
     }
+    room.forbidden.pending = null;
     room.forbidden.turnIndex = (room.forbidden.turnIndex + 1) % room.forbidden.turnOrder.length;
     broadcastRoom(room);
     if (callback) callback({ success: true });
@@ -1321,6 +1400,12 @@ function emitAnswersRevealed(room) {
       }
 
       if (room.forbidden && room.forbidden.turnOrder.length > 0) {
+        if (room.forbidden.pending) {
+          delete room.forbidden.pending.votes[player.name];
+          if (room.forbidden.pending.player === player.name) {
+            room.forbidden.pending = null;
+          }
+        }
         room.forbidden.turnOrder = room.forbidden.turnOrder.filter(n => n !== player.name);
         if (room.forbidden.turnOrder.length > 0) {
           room.forbidden.turnIndex = room.forbidden.turnIndex % room.forbidden.turnOrder.length;
