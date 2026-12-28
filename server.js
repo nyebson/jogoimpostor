@@ -218,39 +218,40 @@ function markUsed(room, item) {
   }
 }
 
-// Gera 4 alternativas de chute final para o Impostor (sempre incluindo a resposta correta)
-function buildGuessOptions(room) {
+// Define o tipo de contra-ataque do Impostor por modo:
+// - 'pergunta_secreta': 4 alternativas escritas à mão sobre o mesmo tema ('options')
+// - 'locais_funcoes': 'none' (o Impostor já sabe o local!)
+// - demais modos ('palavra_secreta', 'impostor_desenho', 'categoria_item', 'filmes_series'):
+//   'text' (chute na raça em texto livre, sem opções óbvias!)
+function getGuessConfig(room) {
   const data = room.roundData;
-  if (!data) return [];
-
-  if (room.mode === 'pergunta_secreta') {
-    return shuffle([data.civil, ...(data.distractors || []).slice(0, 3)]);
+  if (!data || room.mode === 'locais_funcoes') {
+    return { type: 'none', options: [] };
   }
-
-  let pool = [];
-  let correct = '';
-  if (room.mode === 'impostor_desenho') {
-    correct = data.word;
-    pool = DRAWING_WORDS.filter(i => i.word !== correct).map(i => i.word);
-  } else if (room.mode === 'palavra_secreta') {
-    correct = data.civil;
-    pool = WORD_PAIRS.filter(i => i.civil !== correct && i.civil !== data.impostor).map(i => i.civil);
-  } else if (room.mode === 'locais_funcoes') {
-    correct = data.location;
-    pool = LOCATIONS_DB.filter(i => i.location !== correct).map(i => i.location);
-  } else if (room.mode === 'categoria_item') {
-    correct = data.item;
-    pool = CATEGORIES_DB.filter(i => i.category === data.category && i.item !== correct).map(i => i.item);
-    if (pool.length < 3) {
-      pool = pool.concat(CATEGORIES_DB.filter(i => i.item !== correct).map(i => i.item));
-    }
-  } else if (room.mode === 'filmes_series') {
-    correct = data.title;
-    pool = MOVIES_DB.filter(i => i.title !== correct).map(i => i.title);
+  if (room.mode === 'pergunta_secreta' && Array.isArray(data.distractors) && data.distractors.length >= 3) {
+    return {
+      type: 'options',
+      options: shuffle([data.civil, ...data.distractors.slice(0, 3)])
+    };
   }
+  return { type: 'text', options: [] };
+}
 
-  const uniqueDistractors = shuffle([...new Set(pool)]).slice(0, 3);
-  return shuffle([correct, ...uniqueDistractors]);
+// Compara o chute em texto livre ignorando acentos, caixa e aceitando primeiro/principal nome (ex: "Messi" p/ "Lionel Messi")
+function isFreeTextGuessCorrect(guess, correctAnswer) {
+  const g = normalizeText(guess);
+  const c = normalizeText(correctAnswer);
+  if (!g || !c) return false;
+  if (g === c) return true;
+  // Remove sufixos entre parênteses (ex: "ESCANTEIO (BANDEIRINHA)" -> "escanteio")
+  const mainPart = normalizeText(String(correctAnswer).replace(/\(.*?\)/g, ''));
+  if (mainPart && g === mainPart) return true;
+  // Aceita se for uma palavra completa de >= 4 letras (ex: "messi", "ronaldinho", "gol")
+  if (g.length >= 4) {
+    const tokens = c.split(' ');
+    if (tokens.includes(g)) return true;
+  }
+  return false;
 }
 
 function getCorrectSecretAnswer(room) {
@@ -416,14 +417,16 @@ function finishVotingReveal(room) {
     });
   }
 
-  const guessOptions = wasImpostorCaught ? buildGuessOptions(room) : [];
-  room.guessOptions = guessOptions;
+  const guessCfg = wasImpostorCaught ? getGuessConfig(room) : { type: 'none', options: [] };
+  const canGuess = wasImpostorCaught && guessCfg.type !== 'none';
+  room.guessType = guessCfg.type;
+  room.guessOptions = guessCfg.options;
   room.impostorGuessResult = null;
 
   const baseResult = {
     scoringMode: room.scoringMode,
     startingLives: room.startingLives,
-    championName: wasImpostorCaught ? null : getLivesChampion(room),
+    championName: canGuess ? null : getLivesChampion(room),
     votes: { ...room.votes },
     voteCounts,
     mostVoted: mostVotedPlayers,
@@ -435,8 +438,9 @@ function finishVotingReveal(room) {
     mode: room.mode,
     roundVariant: room.roundData && room.roundData.variant ? room.roundData.variant : null,
     wasImpostorCaught,
-    canImpostorGuess: wasImpostorCaught && guessOptions.length > 0,
-    guessOptions,
+    canImpostorGuess: canGuess,
+    guessType: guessCfg.type,
+    guessOptions: guessCfg.options,
     scoreDelta,
     livesDelta,
     impostorGuessResult: null,
@@ -1114,8 +1118,8 @@ function emitAnswersRevealed(room) {
     }
   });
 
-  // 10. Contra-ataque do Impostor (Chute Final)
-  socket.on('chute_impostor', ({ guess }, callback) => {
+  // 10. Contra-ataque do Impostor (Chute Final: opções temáticas em pergunta_secreta ou texto livre nos outros)
+  socket.on('chute_impostor', ({ guess, skip }, callback) => {
     try {
       const { room, player } = findRoomBySocketId(socket.id);
       if (!room || room.state !== 'jogando' || room.phase !== 'chute_impostor') {
@@ -1126,7 +1130,13 @@ function emitAnswersRevealed(room) {
       }
 
       const correctAnswer = getCorrectSecretAnswer(room);
-      const isCorrect = guess === correctAnswer;
+      const skipped = Boolean(skip);
+      const cleanGuess = String(guess || '').trim().slice(0, 120);
+      const isCorrect = skipped
+        ? false
+        : room.guessType === 'options'
+          ? cleanGuess === correctAnswer
+          : isFreeTextGuessCorrect(cleanGuess, correctAnswer);
 
       if (isCorrect) {
         if (room.scoringMode === 'vidas') {
@@ -1143,7 +1153,8 @@ function emitAnswersRevealed(room) {
       }
 
       room.impostorGuessResult = {
-        guessed: guess,
+        guessed: skipped ? '(desistiu do chute)' : (cleanGuess || '(vazio)'),
+        skipped,
         correct: isCorrect,
         answer: correctAnswer
       };

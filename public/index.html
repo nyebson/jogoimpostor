@@ -1886,6 +1886,9 @@
             el.resultGuessBanner.innerHTML = isLives
               ? `⚡ Contra-ataque! <strong>${escapeHtml(data.impostorName)}</strong> acertou o chute final e <strong>SALVOU a vida!</strong>`
               : `⚡ Contra-ataque! <strong>${escapeHtml(data.impostorName)}</strong> acertou o chute final e levou <strong>+2 pts</strong>!`;
+          } else if (g.skipped) {
+            el.resultGuessBanner.className = 'rounded-xl p-2.5 text-center text-xs font-bold border bg-slate-900 border-slate-700 text-slate-300';
+            el.resultGuessBanner.innerHTML = `🏳️ ${escapeHtml(data.impostorName)} desistiu do chute final.`;
           } else {
             el.resultGuessBanner.className = 'rounded-xl p-2.5 text-center text-xs font-bold border bg-slate-900 border-slate-700 text-slate-300';
             el.resultGuessBanner.innerHTML = `❌ Chute final de ${escapeHtml(data.impostorName)}: "${escapeHtml(g.guessed)}" (errou!).`;
@@ -1938,24 +1941,59 @@
         : `Aguarde: ${data.impostorName} tem 1 chance de chutar a informação dos Civis!`;
 
       if (amImpostor) {
-        el.guessOptionsList.innerHTML = (data.guessOptions || []).map(opt => `
-          <button type="button" data-guess="${escapeHtml(opt)}"
-            class="guess-btn w-full text-left p-3 rounded-xl bg-slate-950 hover:bg-violet-900/50 border border-slate-700 hover:border-amber-400 text-sm font-bold text-slate-100 transition-all active:scale-[0.98]">
-            ${escapeHtml(opt)}
-          </button>
-        `).join('');
-        el.guessOptionsList.querySelectorAll('.guess-btn').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const guess = btn.getAttribute('data-guess');
+        if (data.guessType === 'text') {
+          el.guessOptionsList.innerHTML = `
+            <div class="space-y-2.5">
+              <p class="text-[11px] text-amber-300 font-semibold text-center">Digite exatamente qual você acha que era a palavra/título dos Civis (sem opções!):</p>
+              <input type="text" id="input-impostor-guess" maxlength="60" placeholder="Seu chute na raça..."
+                class="w-full bg-slate-950 border border-amber-400/60 focus:border-amber-400 rounded-xl py-3 px-3.5 text-sm text-white placeholder-slate-500 focus:outline-none font-bold">
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" id="btn-submit-impostor-guess"
+                  class="py-3 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black text-xs active:scale-95 transition-all">
+                  Chutar! 🎯
+                </button>
+                <button type="button" id="btn-skip-impostor-guess"
+                  class="py-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 font-bold text-xs active:scale-95 transition-all">
+                  Não sei 🏳️
+                </button>
+              </div>
+            </div>
+          `;
+          const inp = document.getElementById('input-impostor-guess');
+          const send = () => {
+            const guess = inp.value.trim();
+            if (!guess) return showToast('Digite seu chute ou clique em "Não sei".', 'error');
             socket.emit('chute_impostor', { guess }, (res) => {
               if (!res.success) showToast(res.error, 'error');
             });
+          };
+          document.getElementById('btn-submit-impostor-guess').addEventListener('click', send);
+          inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
+          document.getElementById('btn-skip-impostor-guess').addEventListener('click', () => {
+            socket.emit('chute_impostor', { skip: true }, (res) => {
+              if (!res.success) showToast(res.error, 'error');
+            });
           });
-        });
+        } else {
+          el.guessOptionsList.innerHTML = (data.guessOptions || []).map(opt => `
+            <button type="button" data-guess="${escapeHtml(opt)}"
+              class="guess-btn w-full text-left p-3 rounded-xl bg-slate-950 hover:bg-violet-900/50 border border-slate-700 hover:border-amber-400 text-sm font-bold text-slate-100 transition-all active:scale-[0.98]">
+              ${escapeHtml(opt)}
+            </button>
+          `).join('');
+          el.guessOptionsList.querySelectorAll('.guess-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const guess = btn.getAttribute('data-guess');
+              socket.emit('chute_impostor', { guess }, (res) => {
+                if (!res.success) showToast(res.error, 'error');
+              });
+            });
+          });
+        }
       } else {
         el.guessOptionsList.innerHTML = `
           <div class="text-center py-3 text-xs text-amber-300 font-bold animate-pulse">
-            Analisando o chute do Impostor...
+            ${data.guessType === 'text' ? 'O Impostor está digitando o chute na raça...' : 'Analisando o chute do Impostor...'}
           </div>
         `;
       }
