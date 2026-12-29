@@ -201,6 +201,9 @@ function serializeRoom(room) {
       : null,
     roundTopic: room.roundData && room.roundData.topic ? room.roundData.topic : null,
     roundVariant: room.roundData && room.roundData.variant ? room.roundData.variant : null,
+    candidateLocations: room.mode === 'locais_funcoes' && room.roundData && Array.isArray(room.roundData.candidateLocations)
+      ? room.roundData.candidateLocations
+      : null,
     votedPlayers: Object.keys(room.votes),
     votes: (room.votingRevealed || !room.secretVoting) ? room.votes : {},
     votingRevealed: room.votingRevealed,
@@ -351,7 +354,7 @@ function getImpostorInfoToShow(room) {
     case 'pergunta_secreta': return d.impostor;
     case 'impostor_desenho': return `Dica: ${d.hint}`;
     case 'palavra_secreta': return d.impostor;
-    case 'locais_funcoes': return `Sabia o local (${d.location}), mas não a função`;
+    case 'locais_funcoes': return `Não sabia o local (tinha 6 opções de locais)`;
     case 'categoria_item': return `Sabia só a categoria: ${d.category}`;
     case 'filmes_series': return `Sabia gênero/ano: ${d.genre} (${d.year})`;
     default: return '';
@@ -1199,21 +1202,32 @@ io.on('connection', (socket) => {
         });
       } else if (room.mode === 'locais_funcoes') {
         const loc = drawCard(room, 'locais_funcoes', LOCATIONS_DB);
-        room.roundData = loc;
+        // Monta lista de 6 possíveis locais (o real + 5 do mesmo tema) — estilo Spyfall!
+        const sameThemeOthers = shuffle(
+          LOCATIONS_DB.filter(l => l.location !== loc.location && (loc.theme ? l.theme === loc.theme : true))
+        );
+        const fallbackOthers = shuffle(
+          LOCATIONS_DB.filter(l => l.location !== loc.location && !sameThemeOthers.some(o => o.location === l.location))
+        );
+        const distractors = [...sameThemeOthers, ...fallbackOthers].slice(0, 5).map(l => l.location);
+        const candidateLocations = shuffle([loc.location, ...distractors]);
+        const locThemeLabel = loc.theme === 'geral' ? 'GERAL' : loc.theme === 'futebol' ? 'FUTEBOL' : 'RESENHA';
+
+        room.roundData = { ...loc, candidateLocations };
         room.phase = 'debate';
         const shuffledRoles = shuffle(loc.roles);
 
         active.forEach((p, idx) => {
           if (impostorIdxSet.has(idx)) {
             p.role = 'Impostor';
-            p.word = loc.location;
-            p.clue = `Você sabe o local (${loc.location}), mas NÃO a função de ninguém. Finja ter uma função natural!${partnerHintFor(p)}`;
-            p.extraTag = 'SEM FUNÇÃO';
+            p.word = 'DESCUBRA O LOCAL!';
+            p.clue = `Você NÃO sabe o local exato! Dica: é UM dos 6 possíveis locais abaixo (${locThemeLabel}). Responda vago e finja estar lá!${partnerHintFor(p)}`;
+            p.extraTag = `TEMA: ${locThemeLabel}`;
           } else {
             const fn = shuffledRoles[idx % shuffledRoles.length];
             p.role = fn;
             p.word = loc.location;
-            p.clue = `Você está em "${loc.location}" exercendo a função: ${fn}. Fale como alguém dessa função!`;
+            p.clue = `Sua Função: ${fn}. Faça perguntas sutis sem entregar qual dos 6 locais abaixo é o real!`;
             p.extraTag = `FUNÇÃO: ${fn.toUpperCase()}`;
           }
         });

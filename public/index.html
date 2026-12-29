@@ -196,8 +196,12 @@
           Civis e Impostor recebem palavras parecidas (ex.: Messi vs Cristiano). Ninguém sabe se é o Impostor até a revelação dos votos!
         </div>
         <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
-          <strong class="text-amber-300 block">🏟️ Locais • 📂 Categoria • 🎬 Filmes</strong>
-          O Impostor sempre recebe uma dica útil (o local sem função, só a categoria ou gênero+ano) para tentar se misturar.
+          <strong class="text-amber-300 block">🏟️ Locais &amp; Funções (estilo Spyfall)</strong>
+          Civis veem o <strong>local real + sua função</strong>. O Impostor <strong>não</strong> sabe o local, mas recebe uma grade com <strong>6 possíveis locais</strong> como dica — faça perguntas sutis para descobri-lo!
+        </div>
+        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
+          <strong class="text-amber-300 block">📂 Categoria + Item • 🎬 Filmes &amp; Séries</strong>
+          O Impostor sempre recebe uma dica útil (só a categoria ou gênero+ano) para tentar se misturar.
         </div>
         <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
           <strong class="text-amber-300 block">🚫 Palavra Proibida! (2+ jogadores)</strong>
@@ -563,6 +567,15 @@
 
           <p class="text-[10px] text-slate-500 italic">Toque na carta para esconder novamente</p>
         </div>
+      </div>
+
+      <!-- ===== GRADE DE 6 POSSÍVEIS LOCAIS (locais_funcoes estilo Spyfall) ===== -->
+      <div id="panel-location-list" class="glass-panel p-3.5 rounded-2xl space-y-2 border border-violet-500/30 hidden">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10px] font-black uppercase tracking-wider text-amber-300">🗺️ 6 Possíveis Locais (1 é o real)</span>
+          <span class="text-[9px] text-slate-400">Toque p/ riscar</span>
+        </div>
+        <div id="location-candidates-grid" class="grid grid-cols-2 gap-1.5"></div>
       </div>
 
       <!-- ===== PAINEL ESPECÍFICO: RESPOSTA SECRETA (pergunta_secreta) ===== -->
@@ -1054,7 +1067,7 @@
       },
       locais_funcoes: {
         label: '🏟️ Locais & Funções',
-        desc: 'Todos sabem o local (ex: Vestiário, VAR). O Impostor sabe o local, mas não a função!'
+        desc: 'Estilo Spyfall: Civis veem o local + função. O Impostor recebe só 6 possíveis locais como dica para descobrir onde estão!'
       },
       categoria_item: {
         label: '📂 Categoria + Item',
@@ -1204,6 +1217,8 @@
       secretImpostorBanner: document.getElementById('secret-impostor-reveal-banner'),
       secretImpostorQuestion: document.getElementById('secret-impostor-question-text'),
       revealedGrid: document.getElementById('revealed-answers-grid'),
+      panelLocationList: document.getElementById('panel-location-list'),
+      locationGrid: document.getElementById('location-candidates-grid'),
       // Desenho
       panelDrawing: document.getElementById('panel-drawing'),
       drawTurnLabel: document.getElementById('draw-turn-label'),
@@ -1349,6 +1364,7 @@
     let pendingStroke = null;
     let committedStrokes = [];
     let hasDrawnOnce = false;
+    let crossedLocations = new Set();
     let hostCustomDecks = {};
     let selectedAICount = 3;
 
@@ -2455,6 +2471,35 @@
       syncTimerUI();
     }
 
+    function updateLocationListUI() {
+      if (!currentRoom || currentRoom.mode !== 'locais_funcoes' || !Array.isArray(currentRoom.candidateLocations)) {
+        el.panelLocationList.classList.add('hidden');
+        return;
+      }
+      el.panelLocationList.classList.remove('hidden');
+      el.locationGrid.innerHTML = currentRoom.candidateLocations.map(locName => {
+        const crossed = crossedLocations.has(locName);
+        return `
+          <button type="button" data-loc-name="${escapeHtml(locName)}"
+            class="loc-chip text-left px-2.5 py-2 rounded-xl border text-[11px] font-bold transition-all leading-tight ${
+              crossed
+                ? 'bg-slate-950/50 border-slate-800/70 text-slate-600 line-through'
+                : 'bg-slate-950/90 border-slate-700/80 text-slate-200 hover:border-amber-400/60'
+            }">
+            ${escapeHtml(locName)}
+          </button>
+        `;
+      }).join('');
+      el.locationGrid.querySelectorAll('.loc-chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const n = btn.getAttribute('data-loc-name');
+          if (crossedLocations.has(n)) crossedLocations.delete(n);
+          else crossedLocations.add(n);
+          updateLocationListUI();
+        });
+      });
+    }
+
     function updateSecretAnswerUI() {
       if (!currentRoom || currentRoom.mode !== 'pergunta_secreta') {
         el.panelSecretAnswer.classList.add('hidden');
@@ -3223,6 +3268,7 @@
           window.__mySecretVote = null;
           window.__myHandshake = null;
           hasDrawnOnce = false;
+          crossedLocations.clear();
           stopLocalTdChrono();
           clearCanvasLocal();
           el.inputAnswer.value = '';
@@ -3234,6 +3280,7 @@
           switchScreen('game');
         }
         updateGameHeaderAndOrder();
+        updateLocationListUI();
         updateSecretAnswerUI();
         updateDrawingUI();
         updateForbiddenUI();
@@ -3275,7 +3322,9 @@
         ? 'Sua Pergunta Secreta'
         : data.mode === 'impostor_desenho'
           ? (isImpostor ? 'Sua Dica para Desenhar' : 'Palavra para Desenhar')
-          : 'Sua Palavra / Local';
+          : data.mode === 'locais_funcoes'
+            ? (isImpostor ? 'Sua Missão' : 'Local Secreto')
+            : 'Sua Palavra / Local';
 
       el.secretWord.textContent = data.word || '---';
       el.clueText.textContent = data.clue || '---';
@@ -3286,6 +3335,7 @@
       applyPrivateStart(data, false);
       if (currentRoom) {
         updateGameHeaderAndOrder();
+        updateLocationListUI();
         updateSecretAnswerUI();
         updateDrawingUI();
         updateForbiddenUI();
