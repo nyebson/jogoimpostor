@@ -77,12 +77,16 @@ Regras: Pares bem parecidos e famosos (diferença sutil) em português do Brasil
 Regras: Locais criativos e reconhecíveis em português do Brasil, com 5 funções distintas.`,
 
     categoria_item: `Retorne um JSON array com ${n} objetos no formato:
-[{"category":"Categoria","item":"Item específico famoso"}]
-Regras: Em português do Brasil, itens bem conhecidos dentro da categoria.`,
+[{"category":"Categoria","item":"Item específico famoso","hint":"Dica mais específica sem entregar o item (ex: Fruta vermelha pequena, Clube carioca rubro-negro)"}]
+Regras: Em português do Brasil, a dica deve permitir ao impostor imaginar poucas opções e dar all-in.`,
 
     filmes_series: `Retorne um JSON array com ${n} objetos no formato:
-[{"title":"Título em português","genre":"Gênero / Subgênero","year":"AAAA"}]
+[{"title":"Título em português","genre":"Gênero / Subgênero","year":"AAAA","hint":"Dica curta de 3 a 6 palavras sem o título"}]
 Regras: Filmes, séries, animes ou documentários reais e conhecidos.`,
+
+    palavra_pergunta: `Retorne um JSON array com ${n} objetos no formato:
+[{"civil":"Palavra A","impostor":"Palavra B parecida","questions":["Pergunta 1 compatível com ambas","Pergunta 2 compatível com ambas","Pergunta 3 compatível com ambas"]}]
+Regras: Pares parecidos e 3 perguntas estratégicas cujas respostas soem parecidas para ambas as palavras em pt-BR.`,
 
     palavra_proibida: `Retorne um JSON array com ${n} objetos no formato:
 [{"category":"Categoria ampla","correctDisplay":"Resposta Correta","correct":["resposta correta","apelido"],"forbiddenDisplay":"Resposta Proibida","forbidden":["resposta proibida","apelido"]}]
@@ -145,15 +149,25 @@ function sanitizeCard(mode, raw) {
     case 'categoria_item': {
       const category = s(raw.category, 50);
       const item = s(raw.item, 50);
+      const hint = s(raw.hint || category, 80);
       if (!category || !item) return null;
-      return { theme: 'custom', custom: true, ai: true, category, item };
+      return { theme: 'custom', custom: true, ai: true, category, item, hint };
     }
     case 'filmes_series': {
       const title = s(raw.title, 70);
       const genre = s(raw.genre, 50);
       const year = s(raw.year, 10);
+      const hint = s(raw.hint || `${genre} (${year || '2020'})`, 80);
       if (!title || !genre) return null;
-      return { theme: 'custom', custom: true, ai: true, title, genre, year: year || '2020' };
+      return { theme: 'custom', custom: true, ai: true, title, genre, year: year || '2020', hint };
+    }
+    case 'palavra_pergunta': {
+      const civil = s(raw.civil, 50);
+      const impostor = s(raw.impostor, 50);
+      const questions = Array.isArray(raw.questions) ? raw.questions.map(q => s(q, 140)).filter(Boolean).slice(0, 3) : [];
+      if (!civil || !impostor || civil.toLowerCase() === impostor.toLowerCase() || questions.length < 1) return null;
+      while (questions.length < 3) questions.push(questions[0]);
+      return { theme: 'custom', custom: true, ai: true, civil, impostor, questions };
     }
     case 'palavra_proibida': {
       const category = s(raw.category, 70);

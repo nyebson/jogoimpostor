@@ -3,7 +3,8 @@ const { SECRET_QUESTIONS } = require('./questions');
 const { DRAWING_WORDS, WORD_PAIRS } = require('./words');
 const { LOCATIONS_DB, CATEGORIES_DB, MOVIES_DB } = require('./places_categories');
 const { FORBIDDEN_ROUNDS, LETTER_PROMPTS } = require('./party_modes');
-const { PAIR_GROUPS_DB, DRAFT_POOL } = require('./draft_modes');
+const { PAIR_GROUPS_DB, DRAFT_POOL, FULL_FOOTBALL_SLOTS, FULL_FOOTBALL_PLAYERS } = require('./draft_modes');
+const { WORD_QUESTIONS_DB } = require('./word_questions');
 
 function keyOfItem(item) {
   if (item.category && item.item) return `${item.category}:${item.item}`;
@@ -76,6 +77,9 @@ module.exports = {
   LETTER_PROMPTS,
   PAIR_GROUPS_DB,
   DRAFT_POOL,
+  FULL_FOOTBALL_SLOTS,
+  FULL_FOOTBALL_PLAYERS,
+  WORD_QUESTIONS_DB,
   pickByTheme,
   keyOfItem
 };

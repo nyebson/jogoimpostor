@@ -12,6 +12,7 @@ const {
   MOVIES_DB,
   FORBIDDEN_ROUNDS,
   LETTER_PROMPTS,
+  WORD_QUESTIONS_DB,
   pickByTheme,
   keyOfItem
 } = require('./data/content');
@@ -56,6 +57,7 @@ app.get('*', (req, res) => {
 
 const VALID_MODES = [
   'pergunta_secreta',
+  'palavra_pergunta',
   'impostor_desenho',
   'palavra_secreta',
   'locais_funcoes',
@@ -182,6 +184,7 @@ function serializeRoom(room) {
     scoringMode: room.scoringMode,
     startingLives: room.startingLives,
     impostorCount: room.impostorCount,
+    auctionFormat: room.auctionFormat || 'reduzido',
     roundNumber: room.roundNumber,
     aiEnabled: isAIConfigured(),
     aiPinConfigured: isAIPinConfigured(),
@@ -240,6 +243,29 @@ function serializeRoom(room) {
       entries: room.letter.entries,
       finished: room.letter.finished
     } : null,
+    secretWord: room.mode === 'palavra_secreta' && room.secretWord ? {
+      turnOrder: room.secretWord.turnOrder,
+      turnIndex: room.secretWord.turnIndex,
+      currentPlayer: room.secretWord.turnOrder[room.secretWord.turnIndex] || null,
+      roundNum: room.secretWord.roundNum,
+      maxRounds: room.secretWord.maxRounds,
+      clues: room.secretWord.clues,
+      finished: room.secretWord.finished
+    } : null,
+    wordQuestion: room.mode === 'palavra_pergunta' && room.wordQuestion ? (() => {
+      const wq = room.wordQuestion;
+      const ri = wq.roundIdx;
+      const curAns = wq.answersByRound[ri] || {};
+      return {
+        roundIdx: ri,
+        totalRounds: wq.questions.length,
+        currentQuestion: wq.questions[ri] || '',
+        questions: wq.questions,
+        answeredPlayers: Object.keys(curAns),
+        revealedRounds: wq.revealedRounds,
+        answersByRound: wq.answersByRound.map((obj, idx) => wq.revealedRounds[idx] ? obj : {})
+      };
+    })() : null,
     ...serializeExtraState(room),
     players: serializePlayers(room)
   };
@@ -287,7 +313,7 @@ function clearCountdownTimer(room) {
 
 function buildPrivateStartPayload(room, p) {
   const isSpectator = p.role === 'Espectador';
-  const isBlind = !isSpectator && (room.mode === 'pergunta_secreta' || room.mode === 'palavra_secreta');
+  const isBlind = !isSpectator && (room.mode === 'pergunta_secreta' || room.mode === 'palavra_secreta' || room.mode === 'palavra_pergunta');
   const isParty = isPartyOrDraftMode(room.mode);
   return {
     mode: room.mode,
@@ -338,6 +364,7 @@ function getCorrectSecretAnswer(room) {
   if (!d) return '';
   switch (room.mode) {
     case 'pergunta_secreta': return d.civil;
+    case 'palavra_pergunta': return d.civil;
     case 'impostor_desenho': return d.word;
     case 'palavra_secreta': return d.civil;
     case 'locais_funcoes': return d.location;
@@ -352,11 +379,12 @@ function getImpostorInfoToShow(room) {
   if (!d) return '';
   switch (room.mode) {
     case 'pergunta_secreta': return d.impostor;
+    case 'palavra_pergunta': return d.impostor;
     case 'impostor_desenho': return `Dica: ${d.hint}`;
     case 'palavra_secreta': return d.impostor;
     case 'locais_funcoes': return `Não sabia o local (tinha 6 opções de locais)`;
-    case 'categoria_item': return `Sabia só a categoria: ${d.category}`;
-    case 'filmes_series': return `Sabia gênero/ano: ${d.genre} (${d.year})`;
+    case 'categoria_item': return `Dica: ${d.hint || d.category}`;
+    case 'filmes_series': return `Dica: ${d.genre} (${d.year})${d.hint ? ` — ${d.hint}` : ''}`;
     default: return '';
   }
 }
@@ -578,6 +606,13 @@ function removePlayerFromRoom(room, player, reason = 'saiu') {
     }
   }
 
+  if (room.secretWord && room.secretWord.turnOrder.length > 0) {
+    room.secretWord.turnOrder = room.secretWord.turnOrder.filter(n => n !== player.name);
+    if (room.secretWord.turnOrder.length > 0) {
+      room.secretWord.turnIndex = room.secretWord.turnIndex % room.secretWord.turnOrder.length;
+    }
+  }
+
   if (room.forbidden && room.forbidden.turnOrder.length > 0) {
     if (room.forbidden.pending) {
       delete room.forbidden.pending.votes[player.name];
@@ -625,6 +660,8 @@ function removePlayerFromRoom(room, player, reason = 'saiu') {
     room.auction = null;
     room.maleta = null;
     room.timerDraft = null;
+    room.secretWord = null;
+    room.wordQuestion = null;
     room.votes = {};
     room.answers = {};
     room.answersRevealed = false;
@@ -703,6 +740,7 @@ io.on('connection', (socket) => {
         scoringMode: 'pontos',
         startingLives: DEFAULT_LIVES,
         impostorCount: 1,
+        auctionFormat: 'reduzido',
         roundNumber: 0,
         usedKeysByMode,
         customDecks,
@@ -723,6 +761,8 @@ io.on('connection', (socket) => {
         auction: null,
         maleta: null,
         timerDraft: null,
+        secretWord: null,
+        wordQuestion: null,
         votes: {},
         votingRevealed: false,
         lastResult: null,
@@ -959,6 +999,11 @@ io.on('connection', (socket) => {
           room.impostorCount = ic;
         }
       }
+      if (cfg.auctionFormat !== undefined) {
+        if (cfg.auctionFormat === 'reduzido' || cfg.auctionFormat === 'completo') {
+          room.auctionFormat = cfg.auctionFormat;
+        }
+      }
 
       broadcastRoom(room);
       if (callback) callback({ success: true });
@@ -1146,6 +1191,8 @@ io.on('connection', (socket) => {
       room.auction = null;
       room.maleta = null;
       room.timerDraft = null;
+      room.secretWord = null;
+      room.wordQuestion = null;
 
       if (initExtraMode(room, active, { drawCard, shuffle })) {
         // Inicializado pelo módulo extraModes (ache_dupla, leilao_time, jogo_maleta, troque_timer)
@@ -1191,14 +1238,40 @@ io.on('connection', (socket) => {
       } else if (room.mode === 'palavra_secreta') {
         const pair = drawCard(room, 'palavra_secreta', WORD_PAIRS);
         room.roundData = pair;
-        room.phase = 'debate';
+        room.phase = 'palavra_dicas';
+        room.secretWord = {
+          turnOrder: shuffle(active.map(p => p.name)),
+          turnIndex: 0,
+          roundNum: 1,
+          maxRounds: 3,
+          clues: [],
+          finished: false
+        };
 
         active.forEach((p, idx) => {
           const isImp = impostorIdxSet.has(idx);
           p.role = isImp ? 'Impostor' : 'Civil';
           p.word = isImp ? pair.impostor : pair.civil;
-          p.clue = 'Descreva sua palavra com cuidado sem entregá-la. Ninguém sabe se tem a palavra diferente até a revelação!';
+          p.clue = 'Na sua vez, digite 1 palavra ligada à sua palavra secreta (até 3 giros). Ninguém sabe se tem a palavra diferente até a revelação!';
           p.extraTag = 'DIFERENÇA SUTIL';
+        });
+      } else if (room.mode === 'palavra_pergunta') {
+        const wq = drawCard(room, 'palavra_pergunta', WORD_QUESTIONS_DB);
+        room.roundData = wq;
+        room.phase = 'pp_resposta';
+        room.wordQuestion = {
+          questions: wq.questions.slice(0, 3),
+          roundIdx: 0,
+          answersByRound: [{}, {}, {}],
+          revealedRounds: [false, false, false]
+        };
+
+        active.forEach((p, idx) => {
+          const isImp = impostorIdxSet.has(idx);
+          p.role = isImp ? 'Impostor' : 'Civil';
+          p.word = isImp ? wq.impostor : wq.civil;
+          p.clue = 'Responda às perguntas do jogo pensando na SUA palavra! Só na votação vão descobrir quem tinha a palavra diferente.';
+          p.extraTag = 'PALAVRA + PERGUNTA';
         });
       } else if (room.mode === 'locais_funcoes') {
         const loc = drawCard(room, 'locais_funcoes', LOCATIONS_DB);
@@ -1233,15 +1306,16 @@ io.on('connection', (socket) => {
         });
       } else if (room.mode === 'categoria_item') {
         const cat = drawCard(room, 'categoria_item', CATEGORIES_DB);
-        room.roundData = cat;
+        const richHint = cat.hint || cat.category;
+        room.roundData = { ...cat, hint: richHint };
         room.phase = 'debate';
 
         active.forEach((p, idx) => {
           if (impostorIdxSet.has(idx)) {
             p.role = 'Impostor';
-            p.word = cat.category;
-            p.clue = `Dica: você sabe a categoria (${cat.category}), mas não o item exato!${partnerHintFor(p)}`;
-            p.extraTag = 'SÓ A CATEGORIA';
+            p.word = richHint;
+            p.clue = `Categoria: ${cat.category} | Dica extra: "${richHint}". Tente imaginar e dar all-in em uma!${partnerHintFor(p)}`;
+            p.extraTag = `DICA: ${cat.category.toUpperCase()}`;
           } else {
             p.role = 'Civil';
             p.word = cat.item;
@@ -1251,15 +1325,16 @@ io.on('connection', (socket) => {
         });
       } else if (room.mode === 'filmes_series') {
         const mov = drawCard(room, 'filmes_series', MOVIES_DB);
-        room.roundData = mov;
+        const richHint = mov.hint || `${mov.genre} (${mov.year})`;
+        room.roundData = { ...mov, hint: richHint };
         room.phase = 'debate';
 
         active.forEach((p, idx) => {
           if (impostorIdxSet.has(idx)) {
             p.role = 'Impostor';
-            p.word = `${mov.genre} (${mov.year})`;
-            p.clue = `Dica: você sabe o gênero (${mov.genre}) e o ano (${mov.year}), mas não o título!${partnerHintFor(p)}`;
-            p.extraTag = 'GÊNERO + ANO';
+            p.word = richHint;
+            p.clue = `Gênero: ${mov.genre} (${mov.year}) | Dica: "${richHint}". Dê all-in em um título!${partnerHintFor(p)}`;
+            p.extraTag = `${mov.year} • ${mov.genre.split('/')[0].trim().toUpperCase()}`;
           } else {
             p.role = 'Civil';
             p.word = mov.title;
@@ -1494,7 +1569,7 @@ io.on('connection', (socket) => {
       if (room.votingRevealed || room.phase === 'contagem') {
         return callback({ success: false, error: 'A votação já foi encerrada.' });
       }
-      if (['resposta', 'proibida', 'letra_envio', 'leilao', 'maleta', 'timer_draft', 'dupla_debate'].includes(room.phase)) {
+      if (['resposta', 'proibida', 'letra_envio', 'leilao', 'maleta', 'timer_draft', 'dupla_debate', 'palavra_dicas', 'pp_resposta'].includes(room.phase)) {
         return callback({ success: false, error: 'A votação ainda não começou.' });
       }
 
@@ -1887,6 +1962,117 @@ io.on('connection', (socket) => {
     if (callback) callback({ success: true });
   });
 
+  // 10d. Palavra Secreta com 3 giros escritos em ordem + botão ir para votação
+  socket.on('palavra_dica', ({ text }, callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || room.state !== 'jogando' || room.mode !== 'palavra_secreta' || !room.secretWord || room.phase !== 'palavra_dicas') {
+      return callback && callback({ success: false, error: 'Não é hora de enviar pista.' });
+    }
+    if (isPlayerSpectator(room, player)) {
+      return callback && callback({ success: false, error: 'Espectadores não enviam pistas.' });
+    }
+    const sw = room.secretWord;
+    if (sw.turnOrder[sw.turnIndex] !== player.name) {
+      return callback && callback({ success: false, error: `Aguarde a vez de ${sw.turnOrder[sw.turnIndex]}.` });
+    }
+    const clean = String(text || '').trim().slice(0, 40);
+    if (!clean) return callback && callback({ success: false, error: 'Digite uma palavra ou dica curta!' });
+
+    sw.clues.push({ round: sw.roundNum, player: player.name, text: clean });
+    io.to(room.code).emit('palavra_dica_nova', { round: sw.roundNum, player: player.name, text: clean });
+
+    sw.turnIndex += 1;
+    if (sw.turnIndex >= sw.turnOrder.length) {
+      sw.turnIndex = 0;
+      if (sw.roundNum >= sw.maxRounds) {
+        sw.finished = true;
+        room.phase = 'debate';
+      } else {
+        sw.roundNum += 1;
+      }
+    }
+    broadcastRoom(room);
+    if (callback) callback({ success: true });
+  });
+
+  socket.on('palavra_ir_votacao', (callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || !player.isHost || room.mode !== 'palavra_secreta' || !room.secretWord) {
+      return callback && callback({ success: false, error: 'Apenas o host pode ir para votação.' });
+    }
+    room.secretWord.finished = true;
+    room.phase = 'debate';
+    broadcastRoom(room);
+    if (callback) callback({ success: true });
+  });
+
+  // 10e. Novo modo híbrido Palavra + Pergunta (3 rodadas ou ir direto p/ votação!)
+  socket.on('pp_responder', ({ answer }, callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || room.state !== 'jogando' || room.mode !== 'palavra_pergunta' || !room.wordQuestion || room.phase !== 'pp_resposta') {
+      return callback && callback({ success: false, error: 'Envio indisponível agora.' });
+    }
+    if (isPlayerSpectator(room, player)) {
+      return callback && callback({ success: false, error: 'Espectadores não respondem.' });
+    }
+    const clean = String(answer || '').trim().slice(0, 60);
+    if (!clean) return callback && callback({ success: false, error: 'Digite sua resposta!' });
+
+    const wq = room.wordQuestion;
+    const ri = wq.roundIdx;
+    wq.answersByRound[ri][player.name] = clean;
+
+    const playing = getPlayingParticipants(room);
+    const allDone = playing.every(p => Boolean(wq.answersByRound[ri][p.name]));
+    if (allDone) {
+      wq.revealedRounds[ri] = true;
+      room.phase = 'pp_debate';
+      io.to(room.code).emit('pp_rodada_revelada', { roundIdx: ri, question: wq.questions[ri], answers: wq.answersByRound[ri] });
+    }
+    broadcastRoom(room);
+    if (callback) callback({ success: true, allDone });
+  });
+
+  socket.on('pp_revelar', (callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || !player.isHost || room.mode !== 'palavra_pergunta' || !room.wordQuestion) {
+      return callback && callback({ success: false, error: 'Apenas o host pode revelar.' });
+    }
+    const wq = room.wordQuestion;
+    const ri = wq.roundIdx;
+    wq.revealedRounds[ri] = true;
+    room.phase = 'pp_debate';
+    io.to(room.code).emit('pp_rodada_revelada', { roundIdx: ri, question: wq.questions[ri], answers: wq.answersByRound[ri] });
+    broadcastRoom(room);
+    if (callback) callback({ success: true });
+  });
+
+  socket.on('pp_proxima', (callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || !player.isHost || room.mode !== 'palavra_pergunta' || !room.wordQuestion) {
+      return callback && callback({ success: false, error: 'Apenas o host pode avançar.' });
+    }
+    const wq = room.wordQuestion;
+    if (wq.roundIdx + 1 < wq.questions.length) {
+      wq.roundIdx += 1;
+      room.phase = 'pp_resposta';
+    } else {
+      room.phase = 'debate';
+    }
+    broadcastRoom(room);
+    if (callback) callback({ success: true });
+  });
+
+  socket.on('pp_ir_votacao', (callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || !player.isHost || room.mode !== 'palavra_pergunta' || !room.wordQuestion) {
+      return callback && callback({ success: false, error: 'Apenas o host pode ir para votação.' });
+    }
+    room.phase = 'debate';
+    broadcastRoom(room);
+    if (callback) callback({ success: true });
+  });
+
   // 11. Voltar ao lobby (mantendo placar/vidas!)
   socket.on('voltar_ao_lobby', (callback) => {
     try {
@@ -1913,6 +2099,8 @@ io.on('connection', (socket) => {
       room.auction = null;
       room.maleta = null;
       room.timerDraft = null;
+      room.secretWord = null;
+      room.wordQuestion = null;
       room.players.forEach(p => {
         p.role = null;
         p.word = null;

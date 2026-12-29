@@ -195,4 +195,88 @@ const DRAFT_POOL = {
   }
 };
 
-module.exports = { PAIR_GROUPS_DB, DRAFT_POOL };
+// Banco para Leilão de Time — modo TIME COMPLETO (11 vagas, formação 4-3-3)
+// Vários craques são polivalentes (fazem 2+ posições) para deixar a estratégia ainda melhor!
+const FULL_FOOTBALL_SLOTS = ['GOL', 'LD', 'ZAG 1', 'ZAG 2', 'LE', 'VOL', 'MEI 1', 'MEI 2', 'PE', 'CA', 'PD'];
+
+const FULL_FOOTBALL_PLAYERS = [
+  // Goleiros
+  { name: 'Alisson', tag: 'Liverpool / Brasil', positions: ['GOL'] },
+  { name: 'Courtois', tag: 'Real Madrid / Bélgica', positions: ['GOL'] },
+  { name: 'Manuel Neuer', tag: 'Bayern / Alemanha', positions: ['GOL'] },
+  { name: 'Buffon', tag: 'Lenda / Itália', positions: ['GOL'] },
+  { name: 'Rogério Ceni', tag: 'São Paulo / Artilheiro', positions: ['GOL'] },
+  { name: 'Marcos', tag: 'Palmeiras / Penta', positions: ['GOL'] },
+  { name: 'Dida', tag: 'Milan / Brasil', positions: ['GOL'] },
+  { name: 'Ederson', tag: 'Man City / Brasil', positions: ['GOL'] },
+  // Laterais e polivalentes defensivos
+  { name: 'Cafu', tag: 'Capitão do Penta', positions: ['LD'] },
+  { name: 'Roberto Carlos', tag: 'Canhão da Esquerda', positions: ['LE'] },
+  { name: 'Marcelo', tag: 'Real Madrid / Polivalente', positions: ['LE', 'MEI'] },
+  { name: 'Daniel Alves', tag: 'Lateral / Meia', positions: ['LD', 'MEI'] },
+  { name: 'Achraf Hakimi', tag: 'PSG / Velocidade', positions: ['LD', 'PD'] },
+  { name: 'João Cancelo', tag: 'Faz as duas laterais!', positions: ['LD', 'LE'] },
+  { name: 'Alphonso Davies', tag: 'Bayern / Turbinado', positions: ['LE', 'PE'] },
+  { name: 'Trent Alexander-Arnold', tag: 'Liverpool / Passe', positions: ['LD', 'MEI'] },
+  { name: 'Filipe Luís', tag: 'Técnica e leitura', positions: ['LE'] },
+  { name: 'Danilo', tag: 'Brasil / Polivalente', positions: ['LD', 'ZAG'] },
+  { name: 'Paolo Maldini', tag: 'Milan / Lenda', positions: ['ZAG', 'LE'] },
+  { name: 'Sérgio Ramos', tag: 'Real Madrid / Raça', positions: ['ZAG', 'LD'] },
+  { name: 'Marquinhos', tag: 'PSG / Brasil', positions: ['ZAG', 'LD', 'VOL'] },
+  { name: 'Éder Militão', tag: 'Real Madrid / Brasil', positions: ['ZAG', 'LD'] },
+  // Zagueiros puros
+  { name: 'Virgil van Dijk', tag: 'Liverpool / Holanda', positions: ['ZAG'] },
+  { name: 'Thiago Silva', tag: 'Monstro / Brasil', positions: ['ZAG'] },
+  { name: 'Beckenbauer', tag: 'Kaiser / Alemanha', positions: ['ZAG', 'VOL'] },
+  { name: 'Puyol', tag: 'Barcelona / Capitão', positions: ['ZAG', 'LD'] },
+  { name: 'Rúben Dias', tag: 'Man City / Portugal', positions: ['ZAG'] },
+  { name: 'Gustavo Gómez', tag: 'Palmeiras / Xerife', positions: ['ZAG'] },
+  { name: 'Cannavaro', tag: 'Bola de Ouro / Itália', positions: ['ZAG'] },
+  { name: 'Saliba', tag: 'Arsenal / França', positions: ['ZAG'] },
+  { name: 'Pepe', tag: 'Portugal / Xerifão', positions: ['ZAG'] },
+  // Volantes e Meias polivalentes
+  { name: 'Casemiro (Auge)', tag: 'Real Madrid / Tanque', positions: ['VOL'] },
+  { name: 'Rodri', tag: 'Man City / Bola de Ouro', positions: ['VOL', 'MEI'] },
+  { name: 'N\'Golo Kanté', tag: 'França / Pulmão', positions: ['VOL', 'MEI'] },
+  { name: 'Joshua Kimmich', tag: 'Bayern / Polivalente', positions: ['VOL', 'LD', 'MEI'] },
+  { name: 'Federico Valverde', tag: 'Real Madrid / Motor', positions: ['MEI', 'VOL', 'PD'] },
+  { name: 'Toni Kroos', tag: 'Real Madrid / Precisão', positions: ['VOL', 'MEI'] },
+  { name: 'Andrea Pirlo', tag: 'Itália / Maestro', positions: ['VOL', 'MEI'] },
+  { name: 'Bruno Guimarães', tag: 'Newcastle / Brasil', positions: ['VOL', 'MEI'] },
+  { name: 'Zinédine Zidane', tag: 'França / Lenda', positions: ['MEI'] },
+  { name: 'Andrés Iniesta', tag: 'Barcelona / Espanha', positions: ['MEI', 'PE'] },
+  { name: 'Luka Modrić', tag: 'Real Madrid / Croácia', positions: ['MEI', 'VOL'] },
+  { name: 'Kevin De Bruyne', tag: 'Man City / Assistências', positions: ['MEI', 'PD'] },
+  { name: 'Kaká', tag: 'Milan / Bola de Ouro', positions: ['MEI', 'CA'] },
+  { name: 'Zico', tag: 'Flamengo / Galinho', positions: ['MEI'] },
+  { name: 'Jude Bellingham', tag: 'Real Madrid / Polivalente', positions: ['MEI', 'VOL', 'CA'] },
+  { name: 'Xavi Hernández', tag: 'Barcelona / Maestro', positions: ['MEI', 'VOL'] },
+  { name: 'Arrascaeta', tag: 'Flamengo / Uruguai', positions: ['MEI', 'PE'] },
+  { name: 'Bernardo Silva', tag: 'Man City / Polivalente', positions: ['MEI', 'PD'] },
+  // Atacantes, Pontas e Polivalentes ofensivos
+  { name: 'Lionel Messi', tag: '8 Bolas de Ouro', positions: ['PD', 'MEI', 'CA'] },
+  { name: 'Cristiano Ronaldo', tag: 'CR7 / Mr. Champions', positions: ['CA', 'PE', 'PD'] },
+  { name: 'Pelé', tag: 'Rei do Futebol', positions: ['CA', 'MEI'] },
+  { name: 'Diego Maradona', tag: 'Argentina / Lenda', positions: ['MEI', 'CA'] },
+  { name: 'Johan Cruyff', tag: 'Futebol Total', positions: ['CA', 'MEI', 'PE'] },
+  { name: 'Ronaldinho Gaúcho', tag: 'O Bruxo', positions: ['PE', 'MEI'] },
+  { name: 'Neymar (Auge)', tag: 'Barcelona / Santos', positions: ['PE', 'MEI'] },
+  { name: 'Ronaldo Fenômeno', tag: 'R9 / Brasil', positions: ['CA'] },
+  { name: 'Romário', tag: 'Baixinho / Área', positions: ['CA'] },
+  { name: 'Kylian Mbappé', tag: 'Real Madrid / França', positions: ['PE', 'CA'] },
+  { name: 'Vinícius Jr', tag: 'Real Madrid / Brasil', positions: ['PE'] },
+  { name: 'Erling Haaland', tag: 'Man City / Cometa', positions: ['CA'] },
+  { name: 'Mohamed Salah', tag: 'Liverpool / Egito', positions: ['PD'] },
+  { name: 'Lamine Yamal', tag: 'Barcelona / Joia', positions: ['PD'] },
+  { name: 'Rodrygo', tag: 'Real Madrid / Polivalente', positions: ['PD', 'PE', 'CA'] },
+  { name: 'Raphinha', tag: 'Barcelona / Polivalente', positions: ['PD', 'PE', 'MEI'] },
+  { name: 'Thierry Henry', tag: 'Arsenal / França', positions: ['CA', 'PE'] },
+  { name: 'Garrincha', tag: 'Anjo das Pernas Tortas', positions: ['PD'] },
+  { name: 'Luis Suárez', tag: 'Uruguai / Pistoleiro', positions: ['CA'] },
+  { name: 'Karim Benzema', tag: 'Bola de Ouro / França', positions: ['CA'] },
+  { name: 'Rivaldo', tag: 'Bola de Ouro / Penta', positions: ['MEI', 'PE', 'CA'] },
+  { name: 'Hulk', tag: 'Atlético-MG / Força', positions: ['PD', 'CA'] },
+  { name: 'Adriano Imperador', tag: 'Inter / Flamengo', positions: ['CA'] }
+];
+
+module.exports = { PAIR_GROUPS_DB, DRAFT_POOL, FULL_FOOTBALL_SLOTS, FULL_FOOTBALL_PLAYERS };
