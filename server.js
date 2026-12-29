@@ -1,8 +1,10 @@
 const express = require('express');
 const http = require('http');
 const crypto = require('crypto');
+const QRCode = require('qrcode');
 const { Server } = require('socket.io');
 const path = require('path');
+const { createRoomStore } = require('./server/persistence');
 const {
   SECRET_QUESTIONS,
   DRAWING_WORDS,
@@ -40,12 +42,37 @@ const io = new Server(server, {
   }
 });
 
-// Salas em memória
+// Salas em memória + persistência em disco (sobrevive a reinícios do servidor)
 const rooms = new Map();
+const roomStore = createRoomStore();
+roomStore.loadRooms(rooms);
 
 // Endpoint de saúde (útil para Render / monitoramento)
 app.get('/health', (req, res) => {
   res.json({ ok: true, rooms: rooms.size });
+});
+
+// Geração local de QR Code para convite no lobby (zero dependência de API externa)
+app.get('/api/qr', async (req, res) => {
+  try {
+    const rawCode = String(req.query.code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+    if (!rawCode) return res.status(400).send('Código inválido');
+    const proto = (req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
+    const host = req.headers['x-forwarded-host'] || req.get('host');
+    const inviteUrl = `${proto}://${host}/?sala=${encodeURIComponent(rawCode)}`;
+    const svg = await QRCode.toString(inviteUrl, {
+      type: 'svg',
+      margin: 1,
+      width: 220,
+      color: { dark: '#0f172a', light: '#ffffff' }
+    });
+    res.setHeader('Content-Type', 'image/svg+xml');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(svg);
+  } catch (err) {
+    console.error('[ERRO /api/qr]', err.message);
+    res.status(500).send('Erro ao gerar QR Code');
+  }
 });
 
 // Servir arquivos estáticos da pasta public
@@ -274,6 +301,35 @@ function serializeRoom(room) {
 
 function broadcastRoom(room) {
   io.to(room.code).emit('sala_atualizada', serializeRoom(room));
+  roomStore.scheduleSave(rooms);
+}
+
+function buildReconnectPrivateState(room, player) {
+  const privateState = {};
+  if (room.state === 'jogando') {
+    privateState.gameStart = buildPrivateStartPayload(room, player);
+    if (room.mode === 'pergunta_secreta' && room.answersRevealed) {
+      privateState.answersReveal = {
+        mainQuestion: room.roundData.civil,
+        answers: room.answers,
+        youAreImpostor: player.role === 'Impostor',
+        yourQuestion: player.word
+      };
+    }
+    if (room.mode === 'impostor_desenho') {
+      privateState.strokes = room.drawing.strokes;
+    }
+    if (room.phase === 'resultado' && room.lastResult) {
+      privateState.lastResult = room.lastResult;
+    }
+    if (room.votes[player.name]) {
+      privateState.myVote = room.votes[player.name];
+    }
+    if (room.dupla && room.dupla.handshakes[player.name]) {
+      privateState.myHandshake = room.dupla.handshakes[player.name];
+    }
+  }
+  return privateState;
 }
 
 function sendCustomDecksToHost(room) {
@@ -592,6 +648,17 @@ function removePlayerFromRoom(room, player, reason = 'saiu') {
 
   room.players = room.players.filter(p => p.sessionId !== player.sessionId);
 
+  // Salva placar/vidas por sessionId para permitir voltar depois de >30s ou reinício
+  if (reason !== 'foi removido' && player.sessionId) {
+    if (!room.savedScores) room.savedScores = {};
+    room.savedScores[player.sessionId] = {
+      name: player.name,
+      score: Number(player.score) || 0,
+      lives: Number(player.lives ?? room.startingLives ?? DEFAULT_LIVES),
+      savedAt: Date.now()
+    };
+  }
+
   // Limpa votos/respostas/turnos relacionados
   delete room.votes[player.name];
   delete room.answers[player.name];
@@ -643,6 +710,7 @@ function removeFromTurnOrder(state, playerName) {
     clearRoomTimer(room);
     clearCountdownTimer(room);
     rooms.delete(room.code);
+    roomStore.scheduleSave(rooms);
     console.log(`[SALA] Sala ${room.code} removida por ficar vazia.`);
     return;
   }
@@ -769,8 +837,10 @@ io.on('connection', (socket) => {
         impostorCount: 1,
         auctionFormat: 'reduzido',
         roundNumber: 0,
+        createdAt: Date.now(),
         usedKeysByMode,
         customDecks,
+        savedScores: {},
         roundData: null,
         speakingOrder: [],
         answers: {},
@@ -816,6 +886,7 @@ io.on('connection', (socket) => {
 
       rooms.set(roomCode, newRoom);
       socket.join(roomCode);
+      roomStore.scheduleSave(rooms);
 
       console.log(`[CRIAR] Sala ${roomCode} criada por ${name} (${socket.id})`);
       callback({
@@ -844,9 +915,6 @@ io.on('connection', (socket) => {
       if (!room) {
         return callback({ success: false, error: 'Sala não encontrada.' });
       }
-      if (room.state !== 'lobby') {
-        return callback({ success: false, error: 'O jogo já iniciou nesta sala. Aguarde a próxima rodada!' });
-      }
       if (room.players.length >= 12) {
         return callback({ success: false, error: 'Esta sala está cheia (máx. 12 jogadores).' });
       }
@@ -858,24 +926,38 @@ io.on('connection', (socket) => {
         ? reqSid.slice(0, 40)
         : generateSessionId();
 
-      room.players.push({
+      // Restaura placar/vidas se o jogador caiu por mais de 30s e voltou com o mesmo sessionId
+      const saved = room.savedScores && room.savedScores[sessionId];
+      const joinedMidGame = room.state !== 'lobby';
+      const newPlayer = {
         id: socket.id,
         sessionId,
         name,
         isHost: false,
-        score: 0,
-        lives: room.startingLives,
+        score: saved ? (Number(saved.score) || 0) : 0,
+        lives: saved ? (Number(saved.lives ?? room.startingLives)) : room.startingLives,
         disconnected: false,
         disconnectTimer: null,
-        role: null,
+        role: joinedMidGame ? 'Espectador' : null,
         word: null,
-        clue: null,
-        extraTag: null
-      });
+        clue: joinedMidGame ? 'Você entrou no meio da rodada! Acompanhe e jogue na próxima.' : null,
+        extraTag: joinedMidGame ? 'ESPECTADOR' : null
+      };
+      if (saved) delete room.savedScores[sessionId];
+
+      room.players.push(newPlayer);
       socket.join(formattedCode);
 
-      console.log(`[ENTRAR] ${name} (${socket.id}) entrou na sala ${formattedCode}`);
-      callback({ success: true, sessionId, room: serializeRoom(room) });
+      console.log(`[ENTRAR] ${name} (${socket.id}) entrou na sala ${formattedCode}${joinedMidGame ? ' [ESPECTADOR]' : ''}${saved ? ` [placar restaurado: ${newPlayer.score}pts]` : ''}`);
+      const privateState = joinedMidGame ? buildReconnectPrivateState(room, newPlayer) : undefined;
+      callback({
+        success: true,
+        sessionId,
+        joinedAsSpectator: joinedMidGame,
+        scoreRestored: Boolean(saved),
+        room: serializeRoom(room),
+        privateState
+      });
       broadcastRoom(room);
     } catch (err) {
       console.error('[ERRO entrar_sala]', err);
@@ -891,7 +973,37 @@ io.on('connection', (socket) => {
       if (!room || !sessionId) {
         return callback({ success: false, error: 'Sessão expirada.' });
       }
-      const player = room.players.find(p => p.sessionId === sessionId);
+      let player = room.players.find(p => p.sessionId === sessionId);
+      let restoredFromSaved = false;
+
+      // Se passou de 30s e o jogador foi removido, permite retornar com placar/vidas salvos!
+      if (!player && room.savedScores && room.savedScores[sessionId]) {
+        const saved = room.savedScores[sessionId];
+        if (room.players.length >= 12) {
+          return callback({ success: false, error: 'A sala está cheia no momento.' });
+        }
+        const nameTaken = room.players.some(p => p.name.toLowerCase() === String(saved.name || '').toLowerCase());
+        const restoredName = nameTaken ? `${String(saved.name).slice(0, 14)}_${Math.floor(Math.random() * 90 + 10)}` : saved.name;
+        const midGame = room.state !== 'lobby';
+        player = {
+          id: socket.id,
+          sessionId,
+          name: restoredName,
+          isHost: room.players.length === 0,
+          score: Number(saved.score) || 0,
+          lives: Number(saved.lives ?? room.startingLives ?? DEFAULT_LIVES),
+          disconnected: false,
+          disconnectTimer: null,
+          role: midGame ? 'Espectador' : null,
+          word: null,
+          clue: midGame ? 'Você voltou com seu placar! Acompanhe esta rodada e jogue na próxima.' : null,
+          extraTag: midGame ? 'ESPECTADOR' : null
+        };
+        delete room.savedScores[sessionId];
+        room.players.push(player);
+        restoredFromSaved = true;
+      }
+
       if (!player) {
         return callback({ success: false, error: 'Jogador não está mais na sala.' });
       }
@@ -904,36 +1016,15 @@ io.on('connection', (socket) => {
       player.disconnected = false;
       socket.join(room.code);
 
-      console.log(`[RECONECTAR] ${player.name} retornou à sala ${room.code} (${socket.id})`);
+      console.log(`[RECONECTAR] ${player.name} retornou à sala ${room.code} (${socket.id})${restoredFromSaved ? ' [restaurado após >30s]' : ''}`);
 
-      const privateState = {};
-      if (room.state === 'jogando') {
-        privateState.gameStart = buildPrivateStartPayload(room, player);
-        if (room.mode === 'pergunta_secreta' && room.answersRevealed) {
-          privateState.answersReveal = {
-            mainQuestion: room.roundData.civil,
-            answers: room.answers,
-            youAreImpostor: player.role === 'Impostor',
-            yourQuestion: player.word
-          };
-        }
-        if (room.mode === 'impostor_desenho') {
-          privateState.strokes = room.drawing.strokes;
-        }
-        if (room.phase === 'resultado' && room.lastResult) {
-          privateState.lastResult = room.lastResult;
-        }
-        if (room.votes[player.name]) {
-          privateState.myVote = room.votes[player.name];
-        }
-        if (room.dupla && room.dupla.handshakes[player.name]) {
-          privateState.myHandshake = room.dupla.handshakes[player.name];
-        }
-      }
+      const privateState = buildReconnectPrivateState(room, player);
 
       callback({
         success: true,
         playerName: player.name,
+        scoreRestored: restoredFromSaved,
+        joinedAsSpectator: player.role === 'Espectador',
         room: serializeRoom(room),
         privateState,
         customDecks: player.isHost ? room.customDecks : undefined
@@ -1050,6 +1141,7 @@ io.on('connection', (socket) => {
       p.score = 0;
       p.lives = room.startingLives;
     });
+    room.savedScores = {};
     broadcastRoom(room);
     if (callback) callback({ success: true });
   });
@@ -2183,6 +2275,15 @@ io.on('connection', (socket) => {
 });
 
 const PORT = process.env.PORT || 3000;
+
+function gracefulShutdown(signal) {
+  console.log(`[SHUTDOWN] Recebido ${signal} — salvando ${rooms.size} sala(s) em disco...`);
+  roomStore.saveRoomsSync(rooms);
+  process.exit(0);
+}
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+
 server.listen(PORT, () => {
   console.log(`===================================================`);
   console.log(` IMPOSTOR RESENHA rodando na porta ${PORT}`);

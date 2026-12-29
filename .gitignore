@@ -4,3 +4,5 @@ yarn-debug.log*
 yarn-error.log*
 .env
 .DS_Store
+data/rooms_snapshot.json
+data/rooms_snapshot.tmp
