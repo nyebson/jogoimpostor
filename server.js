@@ -22,6 +22,12 @@ const {
   generateCardsWithGemini,
   sanitizeCard
 } = require('./data/aiGenerator');
+const {
+  initExtraMode,
+  serializeExtraState,
+  finishExtraVoting,
+  registerExtraModeHandlers
+} = require('./server/extraModes');
 
 const app = express();
 const server = http.createServer(app);
@@ -56,7 +62,11 @@ const VALID_MODES = [
   'categoria_item',
   'filmes_series',
   'palavra_proibida',
-  'melhor_letra'
+  'melhor_letra',
+  'ache_dupla',
+  'leilao_time',
+  'jogo_maleta',
+  'troque_timer'
 ];
 const VALID_THEMES = ['misto', 'futebol', 'geral'];
 const VALID_TIMER_OPTIONS = [45, 60, 90, 120];
@@ -111,7 +121,13 @@ function normalizeText(str) {
 }
 
 function minPlayersForMode(mode) {
-  return (mode === 'palavra_proibida' || mode === 'melhor_letra') ? 2 : 3;
+  if (mode === 'ache_dupla') return 5;
+  if (['palavra_proibida', 'melhor_letra', 'leilao_time', 'jogo_maleta', 'troque_timer'].includes(mode)) return 2;
+  return 3;
+}
+
+function isPartyOrDraftMode(mode) {
+  return ['palavra_proibida', 'melhor_letra', 'leilao_time', 'jogo_maleta', 'troque_timer'].includes(mode);
 }
 
 // Gera código único de 4 caracteres
@@ -221,6 +237,7 @@ function serializeRoom(room) {
       entries: room.letter.entries,
       finished: room.letter.finished
     } : null,
+    ...serializeExtraState(room),
     players: serializePlayers(room)
   };
 }
@@ -268,7 +285,7 @@ function clearCountdownTimer(room) {
 function buildPrivateStartPayload(room, p) {
   const isSpectator = p.role === 'Espectador';
   const isBlind = !isSpectator && (room.mode === 'pergunta_secreta' || room.mode === 'palavra_secreta');
-  const isParty = room.mode === 'palavra_proibida' || room.mode === 'melhor_letra';
+  const isParty = isPartyOrDraftMode(room.mode);
   return {
     mode: room.mode,
     phase: room.phase,
@@ -357,6 +374,11 @@ function emitAnswersRevealed(room) {
 // Finaliza o cálculo e emite resultado direto
 function finishVotingReveal(room) {
   if (!rooms.has(room.code) || room.state !== 'jogando') return;
+
+  // Delega para os modos extras (Ache Sua Dupla + Leilão / Maleta / Troque pelo Timer)
+  if (finishExtraVoting(room, { io, broadcastRoom, serializePlayers, getPlayingParticipants, getLivesChampion, clearRoomTimer })) {
+    return;
+  }
 
   room.votingRevealed = true;
   clearRoomTimer(room);
@@ -583,7 +605,7 @@ function removePlayerFromRoom(room, player, reason = 'saiu') {
   }
 
   const minNeeded = minPlayersForMode(room.mode);
-  const isPartyMode = room.mode === 'palavra_proibida' || room.mode === 'melhor_letra';
+  const isPartyMode = isPartyOrDraftMode(room.mode);
   const remainingPlaying = getPlayingParticipants(room);
   const remainingImpostors = remainingPlaying.filter(p => p.role === 'Impostor');
   const lostAllImpostors = !isPartyMode && wasImpostor && remainingImpostors.length === 0;
@@ -596,6 +618,10 @@ function removePlayerFromRoom(room, player, reason = 'saiu') {
     room.roundData = null;
     room.forbidden = null;
     room.letter = null;
+    room.dupla = null;
+    room.auction = null;
+    room.maleta = null;
+    room.timerDraft = null;
     room.votes = {};
     room.answers = {};
     room.answersRevealed = false;
@@ -690,6 +716,10 @@ io.on('connection', (socket) => {
         },
         forbidden: null,
         letter: null,
+        dupla: null,
+        auction: null,
+        maleta: null,
+        timerDraft: null,
         votes: {},
         votingRevealed: false,
         lastResult: null,
@@ -825,6 +855,9 @@ io.on('connection', (socket) => {
         }
         if (room.votes[player.name]) {
           privateState.myVote = room.votes[player.name];
+        }
+        if (room.dupla && room.dupla.handshakes[player.name]) {
+          privateState.myHandshake = room.dupla.handshakes[player.name];
         }
       }
 
@@ -1106,8 +1139,14 @@ io.on('connection', (socket) => {
       room.drawing = { strokes: [], turnOrder: [], turnIndex: 0, totalTurns: 0, maxTurns: 0 };
       room.forbidden = null;
       room.letter = null;
+      room.dupla = null;
+      room.auction = null;
+      room.maleta = null;
+      room.timerDraft = null;
 
-      if (room.mode === 'pergunta_secreta') {
+      if (initExtraMode(room, active, { drawCard, shuffle })) {
+        // Inicializado pelo módulo extraModes (ache_dupla, leilao_time, jogo_maleta, troque_timer)
+      } else if (room.mode === 'pergunta_secreta') {
         const q = drawCard(room, 'pergunta_secreta', SECRET_QUESTIONS);
         room.roundData = q;
         room.phase = 'resposta';
@@ -1441,7 +1480,7 @@ io.on('connection', (socket) => {
       if (room.votingRevealed || room.phase === 'contagem') {
         return callback({ success: false, error: 'A votação já foi encerrada.' });
       }
-      if (room.phase === 'resposta' || room.phase === 'proibida' || room.phase === 'letra_envio') {
+      if (['resposta', 'proibida', 'letra_envio', 'leilao', 'maleta', 'timer_draft', 'dupla_debate'].includes(room.phase)) {
         return callback({ success: false, error: 'A votação ainda não começou.' });
       }
 
@@ -1856,6 +1895,10 @@ io.on('connection', (socket) => {
       room.drawing = { strokes: [], turnOrder: [], turnIndex: 0, totalTurns: 0, maxTurns: 0 };
       room.forbidden = null;
       room.letter = null;
+      room.dupla = null;
+      room.auction = null;
+      room.maleta = null;
+      room.timerDraft = null;
       room.players.forEach(p => {
         p.role = null;
         p.word = null;
@@ -1869,6 +1912,16 @@ io.on('connection', (socket) => {
       console.error('[ERRO voltar_ao_lobby]', err);
       callback({ success: false, error: 'Erro interno ao voltar ao lobby.' });
     }
+  });
+
+  // Registra handlers dos 4 modos extras (Ache Sua Dupla, Leilão, Maleta, Troque pelo Timer)
+  registerExtraModeHandlers(socket, {
+    io,
+    findRoomBySocketId,
+    isPlayerSpectator,
+    getPlayingParticipants,
+    broadcastRoom,
+    shuffle
   });
 
   // 12. Desconexão com CARÊNCIA DE 30s (para não derrubar partida quando celular bloqueia tela!)

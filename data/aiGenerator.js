@@ -90,7 +90,11 @@ Regras: A categoria deve ter dezenas de respostas possíveis. "correct" e "forbi
 
     melhor_letra: `Retorne um JSON array com ${n} objetos no formato:
 [{"prompt":"Critério engraçado ou opinativo","letters":["A","B","C","D","F","G","J","L","M","P","R","S"]}]
-Regras: Critérios divertidos de resenha em português do Brasil, acompanhados de 8 a 12 letras comuns que tenham boas respostas.`
+Regras: Critérios divertidos de resenha em português do Brasil, acompanhados de 8 a 12 letras comuns que tenham boas respostas.`,
+
+    ache_dupla: `Retorne um JSON array com ${n} objetos no formato:
+[{"universe":"Nome do Universo/Nicho","cards":["Carta 1","Carta 2","Carta 3","Carta 4"]}]
+Regras: 4 cartas famosas e bem parecidas dentro do mesmo universo/nicho em pt-BR (ex: Anitta, Ludmilla, Ivete Sangalo, Luísa Sonza) para gerar ambiguidade nas dicas!`
   };
 
   const schemaText = schemas[mode] || schemas.pergunta_secreta;
@@ -173,6 +177,14 @@ function sanitizeCard(mode, raw) {
         : ['A', 'B', 'C', 'D', 'F', 'G', 'J', 'L', 'M', 'P', 'R', 'S'];
       if (!prompt || letters.length < 3) return null;
       return { theme: 'custom', custom: true, ai: true, prompt, letters };
+    }
+    case 'ache_dupla': {
+      const universe = s(raw.universe, 50);
+      const cards = Array.isArray(raw.cards)
+        ? [...new Set(raw.cards.map(c => s(c, 40)).filter(Boolean))].slice(0, 6)
+        : [];
+      if (!universe || cards.length < 2) return null;
+      return { theme: 'custom', custom: true, ai: true, universe, cards };
     }
     default:
       return null;

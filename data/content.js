@@ -3,6 +3,7 @@ const { SECRET_QUESTIONS } = require('./questions');
 const { DRAWING_WORDS, WORD_PAIRS } = require('./words');
 const { LOCATIONS_DB, CATEGORIES_DB, MOVIES_DB } = require('./places_categories');
 const { FORBIDDEN_ROUNDS, LETTER_PROMPTS } = require('./party_modes');
+const { PAIR_GROUPS_DB, DRAFT_POOL } = require('./draft_modes');
 
 function keyOfItem(item) {
   if (item.category && item.item) return `${item.category}:${item.item}`;
@@ -14,6 +15,7 @@ function keyOfItem(item) {
     item.title ||
     item.category ||
     item.prompt ||
+    item.universe ||
     ''
   );
 }
@@ -72,6 +74,8 @@ module.exports = {
   MOVIES_DB,
   FORBIDDEN_ROUNDS,
   LETTER_PROMPTS,
+  PAIR_GROUPS_DB,
+  DRAFT_POOL,
   pickByTheme,
   keyOfItem
 };

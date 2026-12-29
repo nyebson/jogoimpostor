@@ -207,6 +207,14 @@
           <strong class="text-amber-300 block">🔠 Melhor por Letra! (2+ jogadores)</strong>
           Critério + letra sorteada: quem enviar primeiro trava a resposta (<em>"Eu tenho!"</em>) e todos votam na melhor no <strong>3, 2, 1</strong>!
         </div>
+        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
+          <strong class="text-amber-300 block">🤝 Ache Sua Dupla! (5+ jogadores)</strong>
+          Duplas secretas recebem a mesma carta e 1 Impostor recebe só o universo! Dê dicas curtas e escolha com quem apertar a mão no <strong>3, 2, 1</strong>. Se alguém apertar a mão do Impostor, ele vence!
+        </div>
+        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
+          <strong class="text-amber-300 block">🔨 Leilão • 💼 Maleta • ⏱️ Troque pelo Timer (2+ jog.)</strong>
+          Monte seu mini-time de 5 vagas dando lances com R$ 50, indo pro choque nas maletas fechadas ou cravando o cronômetro no alvo — e no final votem no melhor time no <strong>3, 2, 1</strong>!
+        </div>
         <div class="bg-violet-950/40 border border-violet-500/30 rounded-xl p-2.5 text-[11px]">
           <strong class="text-violet-200 block">🏆 Pontos vs ❤️ Vidas • 📱 Reconexão</strong>
           No modo Vidas, quem zera os corações vira <strong>Espectador 👻</strong> até o Host resetar. Se o celular bloquear a tela, você tem <strong>30s</strong> para voltar sem perder a sala!
@@ -366,6 +374,7 @@
           <label for="lobby-mode-select" class="block text-[11px] font-black uppercase tracking-wider text-slate-400">Modo de Jogo</label>
           <select id="lobby-mode-select" class="w-full bg-slate-950 border border-slate-800 focus:border-amber-400 rounded-xl py-2.5 px-3 text-sm text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-400 transition-all font-semibold hidden">
             <option value="pergunta_secreta">❓ Pergunta Secreta (Sutil/Oposta)</option>
+            <option value="ache_dupla">🤝 Ache Sua Dupla! (5+ jog.)</option>
             <option value="impostor_desenho">🎨 Impostor pelo Desenho (1 traço)</option>
             <option value="palavra_secreta">🔤 Palavra Secreta (Sutil)</option>
             <option value="locais_funcoes">🏟️ Locais &amp; Funções</option>
@@ -373,6 +382,9 @@
             <option value="filmes_series">🎬 Filmes &amp; Séries</option>
             <option value="palavra_proibida">🚫 Palavra Proibida! (Campo Minado)</option>
             <option value="melhor_letra">🔠 Melhor por Letra! (Eu Tenho!)</option>
+            <option value="leilao_time">🔨 Leilão de Time! (R$ 50)</option>
+            <option value="jogo_maleta">💼 Jogo da Maleta! (Choque)</option>
+            <option value="troque_timer">⏱️ Troque pelo Timer! (Alvo)</option>
           </select>
           <div id="lobby-mode-display" class="text-sm font-bold text-violet-200 bg-violet-950/35 py-2.5 px-3 rounded-xl border border-violet-500/20 flex items-center gap-2">
             <i data-lucide="gamepad-2" class="w-4 h-4 shrink-0 text-amber-300"></i>
@@ -737,6 +749,182 @@
         </button>
       </div>
 
+      <!-- ===== MODO DEDICADO: ACHE SUA DUPLA! ===== -->
+      <div id="panel-dupla" class="glass-panel p-4 rounded-2xl space-y-3.5 border border-amber-400/35 hidden">
+        <div class="bg-gradient-to-r from-violet-950/90 to-indigo-950/90 border border-amber-400/40 rounded-xl p-3 text-center">
+          <span class="text-[9px] font-black uppercase tracking-[0.22em] text-amber-300 block">Universo da Rodada</span>
+          <p id="dupla-universe" class="text-sm font-black text-white">---</p>
+          <span id="dupla-counts" class="text-[10px] font-semibold text-slate-300 block mt-0.5">---</span>
+        </div>
+
+        <!-- Mural de Dicas Rápidas -->
+        <div class="space-y-2">
+          <span class="text-[10px] font-black uppercase tracking-wider text-slate-400 block">💬 Mural de Dicas (1 palavra por rodada)</span>
+          <div id="dupla-tip-row" class="flex gap-2">
+            <input type="text" id="input-dupla-tip" maxlength="35" placeholder="Sua palavra-dica..."
+              class="flex-1 bg-slate-950 border border-slate-800 focus:border-amber-400 rounded-xl py-2.5 px-3 text-xs text-white placeholder-slate-500 focus:outline-none font-bold">
+            <button id="btn-dupla-tip" type="button" class="px-3.5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-black text-xs active:scale-95 shrink-0">Enviar</button>
+          </div>
+          <div id="dupla-tips-list" class="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto custom-scroll"></div>
+        </div>
+
+        <!-- Aperto de Mão Secreto -->
+        <div class="space-y-2 pt-2 border-t border-slate-800/80">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-black uppercase tracking-wider text-amber-300">🤝 Quem é a sua Dupla?</span>
+            <span id="dupla-chosen-count" class="text-[10px] font-black text-slate-300 bg-slate-900 px-2 py-0.5 rounded-full border border-slate-800">0/0</span>
+          </div>
+          <div id="dupla-handshake-list" class="space-y-1.5"></div>
+          <button id="btn-dupla-reveal" type="button" class="hidden w-full bg-gradient-to-r from-violet-600 to-amber-500 hover:from-violet-500 hover:to-amber-400 text-white font-black py-3 rounded-xl text-xs shadow-lg active:scale-[0.98]">
+            Revelar Duplas no 3, 2, 1!
+          </button>
+        </div>
+      </div>
+
+      <!-- ===== MODO DEDICADO: LEILÃO DE TIME! ===== -->
+      <div id="panel-auction" class="glass-panel p-4 rounded-2xl space-y-3.5 border border-amber-400/35 hidden">
+        <div class="flex items-center justify-between text-xs">
+          <span id="auction-lot-badge" class="font-black text-violet-200 bg-violet-950/70 border border-violet-500/30 px-2.5 py-1 rounded-full">Lote 1/15</span>
+          <span id="auction-my-budget" class="font-black text-amber-300 bg-amber-400/10 border border-amber-400/30 px-2.5 py-1 rounded-full">Saldo: R$ 50</span>
+        </div>
+
+        <div id="auction-lot-card" class="bg-gradient-to-br from-violet-950/90 via-slate-950 to-indigo-950/90 border-2 border-amber-400/50 rounded-2xl p-4 text-center space-y-1.5 shadow-xl">
+          <span id="auction-item-slot" class="inline-block text-[10px] font-black uppercase tracking-widest text-slate-950 bg-amber-400 px-2.5 py-0.5 rounded-full">POSIÇÃO</span>
+          <div id="auction-item-name" class="text-2xl font-black text-white">---</div>
+          <div id="auction-item-tag" class="text-xs font-semibold text-violet-300">---</div>
+          <div class="pt-2 border-t border-slate-800/80 flex items-center justify-center gap-3">
+            <div>
+              <span class="text-[9px] uppercase font-bold text-slate-500 block">Lance Atual</span>
+              <span id="auction-current-bid" class="text-xl font-black text-emerald-300">R$ 0</span>
+            </div>
+            <div class="h-7 w-px bg-slate-800"></div>
+            <div>
+              <span class="text-[9px] uppercase font-bold text-slate-500 block">Maior Lance</span>
+              <span id="auction-highest-bidder" class="text-sm font-black text-amber-300">Ninguém</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="auction-controls" class="space-y-2">
+          <div class="grid grid-cols-4 gap-1.5">
+            <button type="button" data-bid-inc="1" class="bid-inc-btn py-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-200 font-black text-xs active:scale-95">+R$ 1</button>
+            <button type="button" data-bid-inc="3" class="bid-inc-btn py-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-200 font-black text-xs active:scale-95">+R$ 3</button>
+            <button type="button" data-bid-inc="5" class="bid-inc-btn py-2.5 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-amber-200 font-black text-xs active:scale-95">+R$ 5</button>
+            <button id="btn-auction-pass" type="button" class="py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-rose-300 font-black text-xs active:scale-95">Passar</button>
+          </div>
+          <p id="auction-max-hint" class="text-[10px] text-center text-slate-400"></p>
+        </div>
+
+        <div id="auction-host-bar" class="hidden grid grid-cols-2 gap-2">
+          <button id="btn-auction-hammer" type="button" class="py-2 rounded-xl bg-amber-400 text-slate-950 font-black text-xs">🔨 Bater Martelo</button>
+          <button id="btn-auction-vote" type="button" class="py-2 rounded-xl bg-slate-900 border border-amber-400/40 text-amber-300 font-bold text-xs">Ir p/ Votação</button>
+        </div>
+
+        <div id="auction-log" class="text-[10px] text-slate-400 space-y-0.5"></div>
+        <div class="space-y-1.5 pt-2 border-t border-slate-800/80">
+          <span class="text-[10px] font-black uppercase tracking-wider text-slate-400 block">Times &amp; Orçamentos</span>
+          <div id="auction-teams-list" class="space-y-2"></div>
+        </div>
+      </div>
+
+      <!-- ===== MODO DEDICADO: JOGO DA MALETA! ===== -->
+      <div id="panel-maleta" class="glass-panel p-4 rounded-2xl space-y-3.5 border border-violet-500/35 hidden">
+        <div class="bg-gradient-to-r from-violet-950/90 to-indigo-950/90 border border-amber-400/40 rounded-xl p-3 text-center">
+          <span id="maleta-round-label" class="text-[9px] font-black uppercase tracking-[0.22em] text-amber-300 block">Posição 1/5</span>
+          <p id="maleta-slot-title" class="text-lg font-black text-white">Goleiro</p>
+        </div>
+
+        <div id="maleta-turn-banner" class="text-center text-xs font-black py-2 px-3 rounded-xl bg-slate-950/80 border border-slate-800 text-amber-300">
+          Aguardando...
+        </div>
+
+        <!-- Decisão: Ficar ou Ir pro Choque -->
+        <div id="maleta-decision-box" class="hidden rounded-xl p-3 bg-violet-950/70 border-2 border-amber-400/60 text-center space-y-2">
+          <span class="text-[10px] font-black uppercase tracking-widest text-amber-300 block">💼 Você abriu:</span>
+          <div id="maleta-pending-name" class="text-xl font-black text-white">---</div>
+          <div id="maleta-pending-tag" class="text-xs text-violet-300 font-semibold">---</div>
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button id="btn-maleta-keep" type="button" class="py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs active:scale-95">✅ Ficar</button>
+            <button id="btn-maleta-shock" type="button" class="py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs active:scale-95">⚡ Ir pro Choque!</button>
+          </div>
+          <p class="text-[10px] text-slate-400">Ou clique direto em outra maleta fechada abaixo para trocar!</p>
+        </div>
+
+        <!-- Grid das Maletas -->
+        <div id="maleta-cases-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
+
+        <button id="btn-maleta-next" type="button" class="hidden w-full py-3 rounded-xl bg-gradient-to-r from-violet-600 to-amber-500 text-white font-black text-xs shadow-lg">
+          Próxima Posição ➡️
+        </button>
+
+        <div class="space-y-1.5 pt-2 border-t border-slate-800/80">
+          <span class="text-[10px] font-black uppercase tracking-wider text-slate-400 block">Elencos até agora</span>
+          <div id="maleta-teams-list" class="space-y-2"></div>
+        </div>
+      </div>
+
+      <!-- ===== MODO DEDICADO: TROQUE PELO TIMER! ===== -->
+      <div id="panel-timer-draft" class="glass-panel p-4 rounded-2xl space-y-3.5 border border-amber-400/35 hidden">
+        <div class="flex items-center justify-between bg-gradient-to-r from-violet-950/90 to-indigo-950/90 border border-amber-400/40 rounded-xl p-3">
+          <div>
+            <span id="td-round-label" class="text-[9px] font-black uppercase tracking-[0.2em] text-amber-300 block">Posição 1/5</span>
+            <span id="td-slot-title" class="text-base font-black text-white">Goleiro</span>
+          </div>
+          <div class="text-right">
+            <span class="text-[9px] font-black uppercase tracking-widest text-slate-400 block">Tempo-Alvo</span>
+            <span id="td-target-label" class="text-2xl font-mono font-black text-amber-300">2.00s</span>
+          </div>
+        </div>
+
+        <!-- Carta Revelada vs Carta Misteriosa ? -->
+        <div class="grid grid-cols-2 gap-2.5 text-center">
+          <div class="bg-slate-950/90 border-2 border-emerald-500/40 rounded-xl p-3 space-y-1">
+            <span class="text-[9px] font-black uppercase tracking-widest text-emerald-300 block">Carta Aberta</span>
+            <div id="td-shown-name" class="text-sm font-black text-white leading-snug">---</div>
+            <div id="td-shown-tag" class="text-[10px] text-slate-400">---</div>
+          </div>
+          <div class="bg-slate-950/90 border-2 border-violet-500/50 rounded-xl p-3 space-y-1">
+            <span class="text-[9px] font-black uppercase tracking-widest text-violet-300 block">Ou Outro?</span>
+            <div id="td-mystery-name" class="text-2xl font-black text-amber-300">?</div>
+            <div id="td-mystery-tag" class="text-[10px] text-slate-400">Mistério</div>
+          </div>
+        </div>
+
+        <!-- Cronômetro do Jogador -->
+        <div id="td-chrono-box" class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 text-center space-y-3">
+          <div id="td-clock-display" class="text-4xl font-mono font-black text-white tracking-wider">0.00s</div>
+          <button id="btn-td-chrono" type="button" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black text-sm active:scale-95 shadow-lg">
+            ▶️ INICIAR CRONÔMETRO
+          </button>
+          <p id="td-chrono-status" class="text-[11px] text-slate-400 font-semibold">O visor esconde após 0.85s — acerte no feeling!</p>
+        </div>
+
+        <button id="btn-td-force-close" type="button" class="hidden w-full py-2 rounded-xl bg-slate-900 border border-slate-700 text-amber-300 text-xs font-bold">
+          Fechar Cronômetro Agora (Host)
+        </button>
+
+        <!-- Escolha do Vencedor do Cronômetro -->
+        <div id="td-choice-box" class="hidden rounded-xl p-3 bg-violet-950/70 border-2 border-amber-400/60 text-center space-y-2">
+          <span id="td-winner-title" class="text-xs font-black text-amber-300 block">---</span>
+          <div id="td-choice-btns" class="grid grid-cols-2 gap-2">
+            <button id="btn-td-pick-shown" type="button" class="py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">✅ Ficar com Aberta</button>
+            <button id="btn-td-pick-mystery" type="button" class="py-2.5 rounded-xl bg-violet-600 text-white font-black text-xs">❓ Arriscar na ?</button>
+          </div>
+        </div>
+
+        <!-- Ranking de tempos e resumo da rodada -->
+        <div id="td-attempts-list" class="space-y-1"></div>
+
+        <button id="btn-td-next" type="button" class="hidden w-full py-3 rounded-xl bg-gradient-to-r from-violet-600 to-amber-500 text-white font-black text-xs shadow-lg">
+          Próxima Posição ➡️
+        </button>
+
+        <div class="space-y-1.5 pt-2 border-t border-slate-800/80">
+          <span class="text-[10px] font-black uppercase tracking-wider text-slate-400 block">Elencos até agora</span>
+          <div id="td-teams-list" class="space-y-2"></div>
+        </div>
+      </div>
+
       <!-- ===== PAINEL DE VOTAÇÃO ===== -->
       <div id="game-voting-panel" class="glass-panel p-4 rounded-2xl space-y-3">
         <div class="flex items-center justify-between">
@@ -883,6 +1071,22 @@
       melhor_letra: {
         label: '🔠 Melhor por Letra!',
         desc: 'Critério + letra sorteada! Trave seu nome antes dos outros e vote no melhor no 3, 2, 1!'
+      },
+      ache_dupla: {
+        label: '🤝 Ache Sua Dupla!',
+        desc: '5+ jogadores: duplas secretas + Impostor com dica do universo. Dê pistas e aperte a mão da sua dupla no 3, 2, 1!'
+      },
+      leilao_time: {
+        label: '🔨 Leilão de Time!',
+        desc: 'Todos começam com R$ 50 para dar lances ao vivo e montar um mini-time de 5 vagas. Depois votem no melhor time!'
+      },
+      jogo_maleta: {
+        label: '💼 Jogo da Maleta!',
+        desc: '5 posições com maletas fechadas: abra a sua e decida se fica ou vai pro choque trocando às cegas!'
+      },
+      troque_timer: {
+        label: '⏱️ Troque pelo Timer!',
+        desc: 'Pare o cronômetro o mais perto do tempo-alvo para escolher entre o craque revelado ou a carta misteriosa ?'
       }
     };
 
@@ -1043,6 +1247,69 @@
       letterSentMsg: document.getElementById('letter-sent-msg'),
       letterEntriesList: document.getElementById('letter-entries-list'),
       btnLetterToVote: document.getElementById('btn-letter-to-vote'),
+      // Ache Sua Dupla
+      panelDupla: document.getElementById('panel-dupla'),
+      duplaUniverse: document.getElementById('dupla-universe'),
+      duplaCounts: document.getElementById('dupla-counts'),
+      duplaTipRow: document.getElementById('dupla-tip-row'),
+      inputDuplaTip: document.getElementById('input-dupla-tip'),
+      btnDuplaTip: document.getElementById('btn-dupla-tip'),
+      duplaTipsList: document.getElementById('dupla-tips-list'),
+      duplaChosenCount: document.getElementById('dupla-chosen-count'),
+      duplaHandshakeList: document.getElementById('dupla-handshake-list'),
+      btnDuplaReveal: document.getElementById('btn-dupla-reveal'),
+      // Leilão de Time
+      panelAuction: document.getElementById('panel-auction'),
+      auctionLotBadge: document.getElementById('auction-lot-badge'),
+      auctionMyBudget: document.getElementById('auction-my-budget'),
+      auctionItemSlot: document.getElementById('auction-item-slot'),
+      auctionItemName: document.getElementById('auction-item-name'),
+      auctionItemTag: document.getElementById('auction-item-tag'),
+      auctionCurrentBid: document.getElementById('auction-current-bid'),
+      auctionHighestBidder: document.getElementById('auction-highest-bidder'),
+      auctionControls: document.getElementById('auction-controls'),
+      btnAuctionPass: document.getElementById('btn-auction-pass'),
+      auctionMaxHint: document.getElementById('auction-max-hint'),
+      auctionHostBar: document.getElementById('auction-host-bar'),
+      btnAuctionHammer: document.getElementById('btn-auction-hammer'),
+      btnAuctionVote: document.getElementById('btn-auction-vote'),
+      auctionLog: document.getElementById('auction-log'),
+      auctionTeamsList: document.getElementById('auction-teams-list'),
+      // Jogo da Maleta
+      panelMaleta: document.getElementById('panel-maleta'),
+      maletaRoundLabel: document.getElementById('maleta-round-label'),
+      maletaSlotTitle: document.getElementById('maleta-slot-title'),
+      maletaTurnBanner: document.getElementById('maleta-turn-banner'),
+      maletaDecisionBox: document.getElementById('maleta-decision-box'),
+      maletaPendingName: document.getElementById('maleta-pending-name'),
+      maletaPendingTag: document.getElementById('maleta-pending-tag'),
+      btnMaletaKeep: document.getElementById('btn-maleta-keep'),
+      btnMaletaShock: document.getElementById('btn-maleta-shock'),
+      maletaCasesGrid: document.getElementById('maleta-cases-grid'),
+      btnMaletaNext: document.getElementById('btn-maleta-next'),
+      maletaTeamsList: document.getElementById('maleta-teams-list'),
+      // Troque pelo Timer
+      panelTimerDraft: document.getElementById('panel-timer-draft'),
+      tdRoundLabel: document.getElementById('td-round-label'),
+      tdSlotTitle: document.getElementById('td-slot-title'),
+      tdTargetLabel: document.getElementById('td-target-label'),
+      tdShownName: document.getElementById('td-shown-name'),
+      tdShownTag: document.getElementById('td-shown-tag'),
+      tdMysteryName: document.getElementById('td-mystery-name'),
+      tdMysteryTag: document.getElementById('td-mystery-tag'),
+      tdChronoBox: document.getElementById('td-chrono-box'),
+      tdClockDisplay: document.getElementById('td-clock-display'),
+      btnTdChrono: document.getElementById('btn-td-chrono'),
+      tdChronoStatus: document.getElementById('td-chrono-status'),
+      btnTdForceClose: document.getElementById('btn-td-force-close'),
+      tdChoiceBox: document.getElementById('td-choice-box'),
+      tdWinnerTitle: document.getElementById('td-winner-title'),
+      tdChoiceBtns: document.getElementById('td-choice-btns'),
+      btnTdPickShown: document.getElementById('btn-td-pick-shown'),
+      btnTdPickMystery: document.getElementById('btn-td-pick-mystery'),
+      tdAttemptsList: document.getElementById('td-attempts-list'),
+      btnTdNext: document.getElementById('btn-td-next'),
+      tdTeamsList: document.getElementById('td-teams-list'),
       // Votação
       votingPanel: document.getElementById('game-voting-panel'),
       votingTitle: document.getElementById('voting-title'),
@@ -1548,6 +1815,10 @@
       ],
       melhor_letra: [
         { id: 'prompt', label: 'Critério Divertido', placeholder: 'Ex: Maior bagre que já vestiu a camisa 10' }
+      ],
+      ache_dupla: [
+        { id: 'universe', label: 'Universo / Nicho (Dica do Impostor)', placeholder: 'Ex: Cantoras Pop Brasileiras' },
+        { id: 'cards', label: '4 Cartas do Universo (separadas por vírgula)', placeholder: 'Anitta, Ludmilla, Ivete Sangalo, Luísa Sonza' }
       ]
     };
 
@@ -1562,6 +1833,7 @@
         case 'filmes_series': return `${c.title} (${c.genre}, ${c.year})`;
         case 'palavra_proibida': return `${c.category} [✅ ${c.correctDisplay} | 💣 ${c.forbiddenDisplay}]`;
         case 'melhor_letra': return c.prompt;
+        case 'ache_dupla': return `${c.universe}: ${(c.cards || []).join(', ')}`;
         default: return 'Carta personalizada';
       }
     }
@@ -1670,6 +1942,8 @@
         const val = inp.value.trim();
         if (key === 'roles') {
           card.roles = val.split(',').map(x => x.trim()).filter(Boolean);
+        } else if (key === 'cards') {
+          card.cards = val.split(',').map(x => x.trim()).filter(Boolean);
         } else {
           card[key] = val;
         }
@@ -1860,6 +2134,105 @@
     el.inputLetterWord.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendLetterWord(); });
     el.btnLetterToVote.addEventListener('click', () => socket.emit('letra_ir_votacao'));
 
+    // ==================== CONTROLES DOS 4 NOVOS MODOS ====================
+    // 1. Ache Sua Dupla
+    function sendDuplaTip() {
+      const text = el.inputDuplaTip.value.trim();
+      if (!text) return showToast('Digite uma palavra-dica!', 'error');
+      socket.emit('dupla_dica', { text }, (res) => {
+        if (res.success) {
+          el.inputDuplaTip.value = '';
+          playTone(580, 0.08, 'sine', 0.05);
+        } else showToast(res.error, 'error');
+      });
+    }
+    el.btnDuplaTip.addEventListener('click', sendDuplaTip);
+    el.inputDuplaTip.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendDuplaTip(); });
+    el.btnDuplaReveal.addEventListener('click', () => {
+      if (!localPlayer.isHost) return;
+      socket.emit('revelar_votacao', (res) => { if (!res.success) showToast(res.error, 'error'); });
+    });
+
+    // 2. Leilão de Time
+    document.querySelectorAll('.bid-inc-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (!currentRoom || !currentRoom.auction) return;
+        const inc = Number(btn.dataset.bidInc) || 1;
+        const nextBid = (currentRoom.auction.currentBid || 0) + inc;
+        socket.emit('leilao_lance', { amount: nextBid }, (res) => {
+          if (res.success) playTone(640, 0.07, 'triangle', 0.06);
+          else showToast(res.error, 'error');
+        });
+      });
+    });
+    el.btnAuctionPass.addEventListener('click', () => {
+      socket.emit('leilao_passar', (res) => {
+        if (!res.success) showToast(res.error, 'error');
+      });
+    });
+    el.btnAuctionHammer.addEventListener('click', () => socket.emit('leilao_martelo'));
+    el.btnAuctionVote.addEventListener('click', () => socket.emit('leilao_ir_votacao'));
+
+    // 3. Jogo da Maleta
+    el.btnMaletaKeep.addEventListener('click', () => {
+      socket.emit('maleta_decidir', { action: 'ficar' }, (res) => {
+        if (!res.success) showToast(res.error, 'error');
+      });
+    });
+    el.btnMaletaShock.addEventListener('click', () => {
+      socket.emit('maleta_decidir', { action: 'trocar' }, (res) => {
+        if (!res.success) showToast(res.error, 'error');
+      });
+    });
+    el.btnMaletaNext.addEventListener('click', () => socket.emit('maleta_proxima'));
+
+    // 4. Troque pelo Timer (cronômetro com display oculto após 0.85s!)
+    let tdRunning = false;
+    let tdStartAt = 0;
+    let tdRaf = null;
+    let tdLastRoundKey = '';
+
+    function stopLocalTdChrono() {
+      tdRunning = false;
+      if (tdRaf) cancelAnimationFrame(tdRaf);
+      tdRaf = null;
+    }
+
+    function tickTdChrono() {
+      if (!tdRunning) return;
+      const elapsed = performance.now() - tdStartAt;
+      if (elapsed < 850) {
+        el.tdClockDisplay.textContent = `${(elapsed / 1000).toFixed(2)}s`;
+      } else {
+        el.tdClockDisplay.textContent = '?.??s';
+      }
+      tdRaf = requestAnimationFrame(tickTdChrono);
+    }
+
+    el.btnTdChrono.addEventListener('click', () => {
+      if (!currentRoom || !currentRoom.timerDraft || currentRoom.timerDraft.stage !== 'cronometro') return;
+      if (!tdRunning) {
+        tdRunning = true;
+        tdStartAt = performance.now();
+        el.btnTdChrono.textContent = '⏹️ PARAR AGORA!';
+        el.btnTdChrono.className = 'w-full py-3.5 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 text-white font-black text-sm active:scale-95 shadow-lg animate-pulse';
+        playTone(600, 0.08, 'triangle', 0.06);
+        tickTdChrono();
+      } else {
+        const elapsedMs = Math.round(performance.now() - tdStartAt);
+        stopLocalTdChrono();
+        el.tdClockDisplay.textContent = `${(elapsedMs / 1000).toFixed(2)}s`;
+        playTone(880, 0.12, 'triangle', 0.08);
+        socket.emit('timer_parar', { elapsedMs }, (res) => {
+          if (!res.success) showToast(res.error, 'error');
+        });
+      }
+    });
+    el.btnTdForceClose.addEventListener('click', () => socket.emit('timer_fechar_cronometro'));
+    el.btnTdPickShown.addEventListener('click', () => socket.emit('timer_escolher', { choice: 'revelada' }));
+    el.btnTdPickMystery.addEventListener('click', () => socket.emit('timer_escolher', { choice: 'misteriosa' }));
+    el.btnTdNext.addEventListener('click', () => socket.emit('timer_proxima'));
+
     // Revelar votos no 3, 2, 1
     el.btnRevealVoting.addEventListener('click', () => {
       if (!localPlayer.isHost) return;
@@ -1892,10 +2265,11 @@
 
       const isLives = currentRoom.scoringMode === 'vidas';
       const maxLives = currentRoom.startingLives || 3;
-      const isPartyMode = currentRoom.mode === 'palavra_proibida' || currentRoom.mode === 'melhor_letra';
+      const isPartyMode = ['palavra_proibida', 'melhor_letra', 'leilao_time', 'jogo_maleta', 'troque_timer'].includes(currentRoom.mode);
+      const isDuplaMode = currentRoom.mode === 'ache_dupla';
       const activeCount = currentRoom.activeCount ?? currentRoom.players.length;
 
-      el.impostorCountWrap.classList.toggle('hidden', isPartyMode);
+      el.impostorCountWrap.classList.toggle('hidden', isPartyMode || isDuplaMode);
 
       if (localPlayer.isHost) {
         el.themeHost.classList.remove('hidden');
@@ -1943,7 +2317,7 @@
         el.btnStart.classList.remove('hidden');
         el.waitMsg.classList.add('hidden');
 
-        const minP = isPartyMode ? 2 : 3;
+        const minP = isDuplaMode ? 5 : isPartyMode ? 2 : 3;
         if (activeCount >= minP) {
           el.btnStart.removeAttribute('disabled');
           el.btnStart.classList.add('animate-pulse-glow');
@@ -2058,7 +2432,7 @@
         el.sourceBadge.classList.add('hidden');
       }
 
-      const isParty = currentRoom.mode === 'palavra_proibida' || currentRoom.mode === 'melhor_letra';
+      const isParty = ['palavra_proibida', 'melhor_letra', 'leilao_time', 'jogo_maleta', 'troque_timer'].includes(currentRoom.mode);
       el.spectatorBanner.classList.toggle('hidden', !amISpectator());
       el.gameCard.classList.toggle('hidden', isParty || amISpectator());
       el.speakingOrderBar.classList.toggle('hidden', isParty);
@@ -2262,16 +2636,295 @@
           `).join('');
     }
 
+    function renderTeamsCompact(teams, budgets = null) {
+      return Object.entries(teams || {}).map(([pName, list]) => `
+        <div class="bg-slate-950/85 border border-slate-800/90 rounded-xl p-2.5 space-y-1">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-black text-violet-300">${escapeHtml(pName)}</span>
+            <span class="text-[10px] font-black text-amber-300">
+              ${budgets ? `R$ ${budgets[pName] ?? 0} • ` : ''}${(list || []).length}/5
+            </span>
+          </div>
+          <div class="flex flex-wrap gap-1">
+            ${(list || []).length === 0
+              ? '<span class="text-[10px] text-slate-500 italic">Nenhum escolhido ainda</span>'
+              : list.map(c => `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-slate-200">${escapeHtml(c.slot)}: <strong class="text-amber-300">${escapeHtml(c.name)}</strong>${c.price ? ` (R$${c.price})` : ''}</span>`).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function updateDuplaUI() {
+      if (!currentRoom || currentRoom.mode !== 'ache_dupla' || !currentRoom.dupla) {
+        el.panelDupla.classList.add('hidden');
+        return;
+      }
+      const d = currentRoom.dupla;
+      el.panelDupla.classList.remove('hidden');
+      el.duplaUniverse.textContent = d.universe;
+      el.duplaCounts.textContent = `${d.pairCount} dupla(s) secreta(s) + ${d.impostorCount} Impostor(es)`;
+      el.duplaTipRow.classList.toggle('hidden', d.revealed || amISpectator());
+
+      el.duplaTipsList.innerHTML = (d.tips || []).length === 0
+        ? '<span class="text-[11px] text-slate-500 italic">Envie 1 palavra-dica ou fale no áudio...</span>'
+        : d.tips.map(t => `<span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700 text-slate-200"><strong class="text-violet-300">${escapeHtml(t.player)}:</strong> ${escapeHtml(t.text)}</span>`).join('');
+
+      const playing = currentRoom.players.filter(p => !p.isSpectator);
+      const chosen = d.chosenPlayers || [];
+      el.duplaChosenCount.textContent = `${chosen.length}/${playing.length} escolheram`;
+
+      const myPick = window.__myHandshake || null;
+      el.duplaHandshakeList.innerHTML = playing.map(p => {
+        const isSelf = p.name.toLowerCase() === localPlayer.name.toLowerCase();
+        const done = chosen.includes(p.name);
+        const picked = myPick === p.name;
+        return `
+          <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/85 border ${picked && !d.revealed ? 'border-amber-400/70' : 'border-slate-800'}">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="font-bold text-sm text-slate-100 truncate">${escapeHtml(p.name)}</span>
+              ${isSelf ? '<span class="text-[10px] text-amber-300 font-semibold">(Você)</span>' : ''}
+              ${done && !d.revealed ? '<span class="text-[10px] text-emerald-400 font-black">✓</span>' : ''}
+            </div>
+            ${!isSelf && !amISpectator() && !d.revealed && currentRoom.phase !== 'contagem' ? `
+              <button type="button" data-dupla-target="${escapeHtml(p.name)}" class="dupla-pick-btn px-3 py-1.5 rounded-lg text-xs font-black active:scale-95 ${
+                picked ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
+              }">${picked ? 'Minha Dupla 🤝' : 'Apertar Mão'}</button>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+
+      el.duplaHandshakeList.querySelectorAll('.dupla-pick-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const tgt = btn.getAttribute('data-dupla-target');
+          const next = window.__myHandshake === tgt ? null : tgt;
+          socket.emit('dupla_escolher', { targetName: next }, (res) => {
+            if (res.success) {
+              window.__myHandshake = next;
+              playTone(next ? 640 : 320, 0.07, 'sine', 0.05);
+              updateDuplaUI();
+            } else showToast(res.error, 'error');
+          });
+        });
+      });
+
+      el.btnDuplaReveal.classList.toggle('hidden', !(localPlayer.isHost && !d.revealed && currentRoom.phase !== 'contagem'));
+    }
+
+    function updateAuctionUI() {
+      if (!currentRoom || currentRoom.mode !== 'leilao_time' || !currentRoom.auction) {
+        el.panelAuction.classList.add('hidden');
+        return;
+      }
+      const a = currentRoom.auction;
+      el.panelAuction.classList.toggle('hidden', a.finished);
+      if (a.finished) return;
+
+      el.auctionLotBadge.textContent = `Lote ${Math.min(a.currentIndex + 1, a.totalItems)}/${a.totalItems}`;
+      const myBudget = a.budgets[localPlayer.name] ?? 0;
+      const myTeam = a.teams[localPlayer.name] || [];
+      const slotsLeft = Math.max(0, (a.slots || []).length - myTeam.length);
+      const maxBid = slotsLeft > 0 ? Math.max(0, myBudget - (slotsLeft - 1)) : 0;
+      el.auctionMyBudget.textContent = `Saldo: R$ ${myBudget} (${myTeam.length}/5)`;
+
+      const item = a.currentItem;
+      el.auctionItemSlot.textContent = item ? item.slot : 'FIM';
+      el.auctionItemName.textContent = item ? item.name : 'Encerrado';
+      el.auctionItemTag.textContent = item ? item.tag : '';
+      el.auctionCurrentBid.textContent = `R$ ${a.currentBid || 0}`;
+      el.auctionHighestBidder.textContent = a.highestBidder || 'Ninguém';
+
+      const passed = (a.passed || []).includes(localPlayer.name);
+      const leading = a.highestBidder === localPlayer.name;
+      const canAct = !amISpectator() && slotsLeft > 0 && !passed && !leading;
+
+      el.auctionControls.classList.toggle('hidden', amISpectator());
+      document.querySelectorAll('.bid-inc-btn').forEach(btn => {
+        const inc = Number(btn.dataset.bidInc) || 1;
+        const nextBid = (a.currentBid || 0) + inc;
+        btn.disabled = !canAct || nextBid > maxBid;
+        btn.classList.toggle('opacity-40', btn.disabled);
+      });
+      el.btnAuctionPass.disabled = !canAct;
+      el.btnAuctionPass.classList.toggle('opacity-40', !canAct);
+      el.auctionMaxHint.textContent = slotsLeft === 0
+        ? '✅ Você já fechou seu time de 5 vagas!'
+        : leading
+          ? '👑 Você está com o maior lance!'
+          : passed
+            ? '💨 Você passou este lote.'
+            : `Lance máximo permitido: R$ ${maxBid} (reserva p/ vagas restantes)`;
+
+      el.auctionHostBar.classList.toggle('hidden', !localPlayer.isHost);
+      el.auctionLog.innerHTML = (a.log || []).slice(-3).map(l => `<div>${escapeHtml(l)}</div>`).join('');
+      el.auctionTeamsList.innerHTML = renderTeamsCompact(a.teams, a.budgets);
+    }
+
+    function updateMaletaUI() {
+      if (!currentRoom || currentRoom.mode !== 'jogo_maleta' || !currentRoom.maleta) {
+        el.panelMaleta.classList.add('hidden');
+        return;
+      }
+      const m = currentRoom.maleta;
+      el.panelMaleta.classList.toggle('hidden', m.finished);
+      if (m.finished) return;
+
+      el.maletaRoundLabel.textContent = `Posição ${m.roundIdx + 1}/${m.slots.length}`;
+      el.maletaSlotTitle.textContent = m.currentSlot;
+
+      const isMyTurn = !amISpectator() && m.currentPlayer === localPlayer.name;
+      if (m.stage === 'revelar_rodada') {
+        el.maletaTurnBanner.textContent = '👀 Todas as maletas reveladas! Veja o que ficou pra trás!';
+        el.maletaTurnBanner.className = 'text-center text-xs font-black py-2 px-3 rounded-xl bg-violet-900/50 border border-violet-400/40 text-violet-200';
+      } else if (isMyTurn && m.stage === 'escolher') {
+        el.maletaTurnBanner.textContent = '💼 SUA VEZ! Escolha uma maleta fechada!';
+        el.maletaTurnBanner.className = 'text-center text-xs font-black py-2 px-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 animate-pulse';
+      } else if (isMyTurn && m.stage === 'decidir') {
+        el.maletaTurnBanner.textContent = '⚡ Fica com este ou VAI PRO CHOQUE?';
+        el.maletaTurnBanner.className = 'text-center text-xs font-black py-2 px-3 rounded-xl bg-amber-400/15 border border-amber-400/50 text-amber-300';
+      } else {
+        el.maletaTurnBanner.textContent = `Aguardando ${m.currentPlayer || '...'} decidir a maleta...`;
+        el.maletaTurnBanner.className = 'text-center text-xs font-bold py-2 px-3 rounded-xl bg-slate-950/80 border border-slate-800 text-amber-300';
+      }
+
+      const pendingCase = m.cases.find(c => c.id === m.pendingCaseId);
+      const showDecision = isMyTurn && m.stage === 'decidir' && pendingCase && pendingCase.item;
+      el.maletaDecisionBox.classList.toggle('hidden', !showDecision);
+      if (showDecision) {
+        el.maletaPendingName.textContent = pendingCase.item.name;
+        el.maletaPendingTag.textContent = pendingCase.item.tag;
+      }
+
+      el.maletaCasesGrid.innerHTML = m.cases.map(c => {
+        const closed = c.status === 'fechada';
+        const clickable = isMyTurn && closed && (m.stage === 'escolher' || m.stage === 'decidir');
+        const cls = closed
+          ? (clickable ? 'bg-gradient-to-br from-violet-900/70 to-indigo-950 border-amber-400/60 hover:border-amber-300 cursor-pointer active:scale-95' : 'bg-slate-950/80 border-slate-800 opacity-75')
+          : c.status === 'pegada'
+            ? 'bg-emerald-500/15 border-emerald-500/40'
+            : c.status === 'aberta_pendente'
+              ? 'bg-amber-400/15 border-amber-400/60'
+              : 'bg-rose-500/10 border-rose-500/30 opacity-80';
+        return `
+          <button type="button" data-case-id="${c.id}" ${clickable ? '' : 'disabled'}
+            class="maleta-case-btn rounded-xl border-2 p-2.5 text-center space-y-1 transition-all ${cls}">
+            <span class="text-[10px] font-black uppercase tracking-wider ${closed ? 'text-amber-300' : 'text-slate-400'} block">💼 Maleta ${c.id}</span>
+            ${c.item
+              ? `<div class="text-xs font-black text-white leading-tight">${escapeHtml(c.item.name)}</div>
+                 <div class="text-[9px] text-slate-400 leading-tight">${escapeHtml(c.owner ? `De ${c.owner}` : (c.status === 'descartada' ? 'Descartada' : c.item.tag))}</div>`
+              : `<div class="text-2xl font-black text-violet-300">?</div>
+                 <div class="text-[9px] text-slate-400">${clickable ? (m.stage === 'decidir' ? 'Trocar aqui' : 'Abrir') : 'Fechada'}</div>`
+            }
+          </button>
+        `;
+      }).join('');
+
+      el.maletaCasesGrid.querySelectorAll('.maleta-case-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cid = Number(btn.dataset.caseId);
+          if (m.stage === 'escolher') {
+            socket.emit('maleta_abrir', { caseId: cid }, (res) => { if (!res.success) showToast(res.error, 'error'); });
+          } else if (m.stage === 'decidir') {
+            socket.emit('maleta_decidir', { action: 'trocar', targetCaseId: cid }, (res) => { if (!res.success) showToast(res.error, 'error'); });
+          }
+        });
+      });
+
+      el.btnMaletaNext.textContent = m.roundIdx >= m.slots.length - 1 ? 'Ir para Votação do Melhor Time 🏆' : 'Próxima Posição ➡️';
+      el.btnMaletaNext.classList.toggle('hidden', !(localPlayer.isHost && m.stage === 'revelar_rodada'));
+      el.maletaTeamsList.innerHTML = renderTeamsCompact(m.teams);
+    }
+
+    function updateTimerDraftUI() {
+      if (!currentRoom || currentRoom.mode !== 'troque_timer' || !currentRoom.timerDraft) {
+        stopLocalTdChrono();
+        el.panelTimerDraft.classList.add('hidden');
+        return;
+      }
+      const td = currentRoom.timerDraft;
+      el.panelTimerDraft.classList.toggle('hidden', td.finished);
+      if (td.finished) { stopLocalTdChrono(); return; }
+
+      const roundKey = `${currentRoom.roundNumber}-${td.roundIdx}-${td.stage}`;
+      if (td.stage === 'cronometro' && tdLastRoundKey !== roundKey && !tdRunning) {
+        tdLastRoundKey = roundKey;
+        el.tdClockDisplay.textContent = '0.00s';
+        el.btnTdChrono.textContent = '▶️ INICIAR CRONÔMETRO';
+        el.btnTdChrono.className = 'w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black text-sm active:scale-95 shadow-lg';
+      }
+      if (td.stage !== 'cronometro') stopLocalTdChrono();
+
+      el.tdRoundLabel.textContent = `Posição ${td.roundIdx + 1}/${td.slots.length}`;
+      el.tdSlotTitle.textContent = td.currentSlot;
+      el.tdTargetLabel.textContent = `${(td.targetMs / 1000).toFixed(2)}s`;
+      el.tdShownName.textContent = td.shownCard ? td.shownCard.name : '---';
+      el.tdShownTag.textContent = td.shownCard ? td.shownCard.tag : '';
+      el.tdMysteryName.textContent = td.mysteryCard ? td.mysteryCard.name : '?';
+      el.tdMysteryName.className = td.mysteryCard ? 'text-sm font-black text-amber-300 leading-snug' : 'text-2xl font-black text-amber-300';
+      el.tdMysteryTag.textContent = td.mysteryCard ? td.mysteryCard.tag : 'Mistério';
+
+      const alreadyStopped = (td.stoppedPlayers || []).includes(localPlayer.name);
+      el.tdChronoBox.classList.toggle('hidden', td.stage !== 'cronometro' || amISpectator());
+      el.btnTdChrono.disabled = alreadyStopped;
+      el.btnTdChrono.classList.toggle('opacity-50', alreadyStopped);
+      if (alreadyStopped) {
+        el.btnTdChrono.textContent = '✅ Tempo registrado! Aguardando os outros...';
+        el.btnTdChrono.className = 'w-full py-3 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-black text-xs';
+      }
+      el.tdChronoStatus.textContent = `${(td.stoppedPlayers || []).length}/${currentRoom.activeCount || currentRoom.players.length} já pararam o cronômetro.`;
+      el.btnTdForceClose.classList.toggle('hidden', !(localPlayer.isHost && td.stage === 'cronometro'));
+
+      // Fase escolha do vencedor
+      el.tdChoiceBox.classList.toggle('hidden', td.stage !== 'escolher');
+      if (td.stage === 'escolher') {
+        const canChoose = td.roundWinner === localPlayer.name || localPlayer.isHost;
+        el.tdWinnerTitle.textContent = `🏆 ${td.roundWinner} venceu o cronômetro! Escolha sua carta:`;
+        el.tdChoiceBtns.classList.toggle('hidden', !canChoose);
+        el.btnTdPickShown.textContent = `✅ ${td.shownCard ? td.shownCard.name : 'Aberta'}`;
+      }
+
+      // Ranking de tempos / resumo
+      if (td.stage !== 'cronometro') {
+        const rows = Object.entries(td.attempts || {})
+          .sort((a, b) => a[1].diffMs - b[1].diffMs)
+          .map(([name, att], idx) => `
+            <div class="flex items-center justify-between text-xs bg-slate-950/85 border ${idx === 0 ? 'border-amber-400/50' : 'border-slate-800'} rounded-xl px-3 py-1.5">
+              <span class="font-bold text-slate-100">${idx === 0 ? '🏆' : `${idx + 1}.`} ${escapeHtml(name)}</span>
+              <span class="font-mono font-black text-amber-300">${(att.elapsedMs / 1000).toFixed(2)}s <span class="text-[10px] text-slate-400">(±${(att.diffMs / 1000).toFixed(2)}s)</span></span>
+            </div>
+          `).join('');
+        const summary = (td.roundSummary || []).map(s => `
+          <div class="text-[11px] bg-violet-950/40 border border-violet-500/25 rounded-lg px-2.5 py-1.5 text-slate-200">
+            <strong>${escapeHtml(s.player)}</strong> ficou com <strong class="text-amber-300">${escapeHtml(s.card.name)}</strong>
+          </div>
+        `).join('');
+        el.tdAttemptsList.innerHTML = rows + summary;
+      } else {
+        el.tdAttemptsList.innerHTML = '';
+      }
+
+      el.btnTdNext.textContent = td.roundIdx >= td.slots.length - 1 ? 'Ir para Votação do Melhor Time 🏆' : 'Próxima Posição ➡️';
+      el.btnTdNext.classList.toggle('hidden', !(localPlayer.isHost && td.stage === 'revelado'));
+      el.tdTeamsList.innerHTML = renderTeamsCompact(td.teams);
+    }
+
     function updateVotingUI() {
       if (!currentRoom) return;
 
-      const blocked = currentRoom.phase === 'resposta' || currentRoom.phase === 'contagem' || currentRoom.phase === 'proibida' || currentRoom.phase === 'letra_envio';
-      const hidePanel = currentRoom.phase === 'resposta' || currentRoom.mode === 'palavra_proibida' || currentRoom.phase === 'letra_envio';
+      const blocked = ['resposta', 'contagem', 'proibida', 'letra_envio', 'leilao', 'maleta', 'timer_draft', 'dupla_debate'].includes(currentRoom.phase);
+      const hidePanel = ['resposta', 'letra_envio', 'leilao', 'maleta', 'timer_draft'].includes(currentRoom.phase) || currentRoom.mode === 'palavra_proibida' || currentRoom.mode === 'ache_dupla';
       el.votingPanel.classList.toggle('hidden', hidePanel);
       if (hidePanel) return;
 
       const isLetterMode = currentRoom.mode === 'melhor_letra';
-      el.votingTitle.textContent = isLetterMode ? 'Qual foi a MELHOR resposta?' : 'Quem é o Impostor?';
+      const isDraftVote = currentRoom.phase === 'draft_votacao' || ['leilao_time', 'jogo_maleta', 'troque_timer'].includes(currentRoom.mode);
+      el.votingTitle.textContent = isDraftVote
+        ? 'Quem montou o MELHOR time?'
+        : isLetterMode
+          ? 'Qual foi a MELHOR resposta?'
+          : 'Quem é o Impostor?';
+
+      const draftTeams = currentRoom.auction ? currentRoom.auction.teams : currentRoom.maleta ? currentRoom.maleta.teams : currentRoom.timerDraft ? currentRoom.timerDraft.teams : null;
 
       const playingPlayers = currentRoom.players.filter(p => !p.isSpectator);
       const secret = Boolean(voteState.secretVoting);
@@ -2324,6 +2977,7 @@
                 ${voteCountBadge}
               </div>
               ${isLetterMode ? `<div class="text-xs font-black mt-0.5 ${letterEntry ? 'text-amber-300' : 'text-slate-500 italic'}">${letterEntry ? `“${escapeHtml(letterEntry.word)}”` : '(não enviou resposta)'}</div>` : ''}
+              ${isDraftVote && draftTeams ? `<div class="flex flex-wrap gap-1 mt-1">${(draftTeams[p.name] || []).map(c => `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-300">${escapeHtml(c.name)}</span>`).join('') || '<span class="text-[10px] text-slate-500 italic">(time vazio)</span>'}</div>` : ''}
               ${votersTags}
             </div>
             ${!isSelf && !amISpectator() && canReceiveVote && !revealed && !blocked ? `
@@ -2402,6 +3056,48 @@
           el.resultDesc.textContent = 'O Host encerrou e revelou as cartas secretas!';
           el.resultCard.className = 'glass-panel p-4 rounded-2xl border-2 border-violet-500/40 space-y-3.5';
         }
+      } else if (data.mode === 'ache_dupla') {
+        el.resultWordsGrid.classList.remove('hidden');
+        el.resultCivilLabel.textContent = `Cartas & Duplas (${data.universe || ''})`;
+        el.resultImpostorLabel.textContent = 'Apertos de Mão Revelados';
+        el.resultCivilWord.innerHTML = (data.identities || []).map(x =>
+          `<span class="inline-block mr-2 mb-1 px-2 py-0.5 rounded-lg text-xs border ${x.role === 'Impostor' ? 'bg-rose-500/20 border-rose-500/40 text-rose-300' : 'bg-slate-900 border-slate-700 text-slate-100'}">${escapeHtml(x.name)}: <strong>${escapeHtml(x.card)}</strong></span>`
+        ).join('');
+        el.resultImpostorWord.innerHTML = Object.entries(data.handshakes || {}).map(([a, b]) =>
+          `<span class="inline-block mr-2 mb-1 text-xs text-amber-200">${escapeHtml(a)} 🤝 ${escapeHtml(b)}</span>`
+        ).join('') || '<span class="text-slate-400 text-xs">Ninguém apertou a mão.</span>';
+
+        if (data.impostorWon) {
+          el.resultIcon.textContent = '😈';
+          el.resultTitle.textContent = 'Impostor Enganou a Mesa!';
+          const tricks = (data.trickedPlayers || []).map(t => `<strong>${escapeHtml(t.victim)}</strong> caiu em <strong>${escapeHtml(t.impostor)}</strong>`).join(', ');
+          el.resultDesc.innerHTML = `${tricks}!`;
+          el.resultCard.className = 'glass-panel p-4 rounded-2xl border-2 border-rose-500/50 space-y-3.5';
+        } else {
+          el.resultIcon.textContent = '🤝';
+          el.resultTitle.textContent = 'Duplas Venceram!';
+          const pairsTxt = (data.matchedPairs || []).map(mp => `<strong>${mp.players.map(escapeHtml).join(' & ')}</strong> (${escapeHtml(mp.card)})`).join(' • ');
+          el.resultDesc.innerHTML = pairsTxt ? `Duplas fechadas: ${pairsTxt}!` : 'Ninguém caiu no Impostor!';
+          el.resultCard.className = 'glass-panel p-4 rounded-2xl border-2 border-emerald-500/50 space-y-3.5';
+        }
+      } else if (data.isDraftResult) {
+        el.resultWordsGrid.classList.add('hidden');
+        el.resultIcon.textContent = '🏆';
+        if (data.maxVotes === 0) {
+          el.resultTitle.textContent = 'Sem votos!';
+          el.resultDesc.textContent = 'Ninguém votou no melhor time.';
+        } else if (data.isTie) {
+          el.resultTitle.textContent = 'Empate de Elencos!';
+          el.resultDesc.innerHTML = isLives
+            ? `<strong>${data.mostVoted.map(escapeHtml).join(' e ')}</strong> empataram no topo e salvaram as vidas!`
+            : `<strong>${data.mostVoted.map(escapeHtml).join(' e ')}</strong> empataram (+${data.pointsAwarded} pts cada)!`;
+        } else {
+          el.resultTitle.textContent = `Melhor Time: ${data.mostVoted[0]}!`;
+          el.resultDesc.innerHTML = isLives
+            ? `<strong>${escapeHtml(data.mostVoted[0])}</strong> venceu a votação (${data.maxVotes}v)! Os demais perderam -1 ❤️.`
+            : `<strong>${escapeHtml(data.mostVoted[0])}</strong> venceu a votação (${data.maxVotes}v) e levou +${data.pointsAwarded} pts!`;
+        }
+        el.resultCard.className = 'glass-panel p-4 rounded-2xl border-2 border-amber-400/60 space-y-3.5';
       } else if (data.mode === 'melhor_letra') {
         el.resultWordsGrid.classList.add('hidden');
         el.resultIcon.textContent = '🥇';
@@ -2507,6 +3203,8 @@
         myAnswerSent = false;
         window.__mySecretVote = null;
         clearInterval(timerInterval);
+        stopLocalTdChrono();
+        window.__myHandshake = null;
         el.countdownOverlay.classList.add('hidden');
         updateLobbyUI();
         switchScreen('lobby');
@@ -2516,7 +3214,9 @@
           cardIsRevealed = false;
           myAnswerSent = false;
           window.__mySecretVote = null;
+          window.__myHandshake = null;
           hasDrawnOnce = false;
+          stopLocalTdChrono();
           clearCanvasLocal();
           el.inputAnswer.value = '';
           el.cardRevealed.classList.add('hidden');
@@ -2531,6 +3231,10 @@
         updateDrawingUI();
         updateForbiddenUI();
         updateLetterUI();
+        updateDuplaUI();
+        updateAuctionUI();
+        updateMaletaUI();
+        updateTimerDraftUI();
         updateVotingUI();
       }
     });
@@ -2579,6 +3283,10 @@
         updateDrawingUI();
         updateForbiddenUI();
         updateLetterUI();
+        updateDuplaUI();
+        updateAuctionUI();
+        updateMaletaUI();
+        updateTimerDraftUI();
         updateVotingUI();
       }
     });
@@ -2641,6 +3349,26 @@
     socket.on('letra_travada', ({ player, word }) => {
       playTone(680, 0.07, 'triangle', 0.05);
       showToast(`🔒 ${player} travou: "${word}"!`, 'info');
+    });
+
+    socket.on('dupla_dica_nova', ({ player, text }) => {
+      playTone(540, 0.06, 'sine', 0.04);
+      showToast(`💬 ${player}: "${text}"`, 'info');
+    });
+
+    socket.on('leilao_vendido', ({ buyer, item, price }) => {
+      playBeepCountdown(0);
+      showToast(`🔨 ${buyer} levou ${item.name} por R$ ${price}!`, 'success');
+    });
+
+    socket.on('maleta_decisao', ({ player, shocked, item }) => {
+      playTone(shocked ? 760 : 520, 0.12, 'triangle', 0.07);
+      showToast(shocked ? `⚡ ${player} FOI PRO CHOQUE e tirou ${item.name}!` : `✅ ${player} ficou com ${item.name}!`, shocked ? 'info' : 'success');
+    });
+
+    socket.on('timer_rodada_revelada', ({ winner, choice, mysteryCard }) => {
+      playBeepCountdown(0);
+      showToast(`⏱️ ${winner} escolheu ${choice === 'misteriosa' ? `a ? (${mysteryCard.name})` : 'a carta aberta'}!`, 'info');
     });
 
     socket.on('timer_encerrado', () => {
@@ -2764,6 +3492,7 @@
           } else {
             const ps = res.privateState || {};
             if (ps.myVote) window.__mySecretVote = ps.myVote;
+            if (ps.myHandshake) window.__myHandshake = ps.myHandshake;
             if (ps.gameStart) applyPrivateStart(ps.gameStart, true);
             if (Array.isArray(ps.strokes)) {
               committedStrokes = ps.strokes;
@@ -2777,6 +3506,10 @@
             updateDrawingUI();
             updateForbiddenUI();
             updateLetterUI();
+            updateDuplaUI();
+            updateAuctionUI();
+            updateMaletaUI();
+            updateTimerDraftUI();
             updateVotingUI();
             if (ps.answersReveal && ps.answersReveal.youAreImpostor) {
               localPlayer.role = 'Impostor';

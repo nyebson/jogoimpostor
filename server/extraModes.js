@@ -1,0 +1,833 @@
+// Lógica dos 4 modos extras inspirados em Aqueles Jogos (Ache Sua Dupla) e Sport Resenha (Leilão, Maleta, Troque pelo Timer)
+const { PAIR_GROUPS_DB, DRAFT_POOL } = require('../data/content');
+
+function pickDraftTheme(roomTheme) {
+  if (roomTheme === 'geral') return 'geral';
+  if (roomTheme === 'futebol') return 'futebol';
+  return Math.random() < 0.72 ? 'futebol' : 'geral';
+}
+
+function buildShuffledSlotPool(poolTheme, slot, shuffle) {
+  const src = (DRAFT_POOL[poolTheme] && DRAFT_POOL[poolTheme].bySlot[slot]) || DRAFT_POOL.futebol.bySlot[slot];
+  return shuffle(src.map(x => ({ ...x, slot })));
+}
+
+// Inicializa o estado específico dos 4 novos modos ao chamar iniciar_jogo
+function initExtraMode(room, active, helpers) {
+  const { drawCard, shuffle } = helpers;
+
+  room.dupla = null;
+  room.auction = null;
+  room.maleta = null;
+  room.timerDraft = null;
+
+  // 1. ACHE SUA DUPLA! (min 5 jogadores: 5->2 duplas+1 Imp, 6->2 duplas+2 Imps, 7->3 duplas+1 Imp, ...)
+  if (room.mode === 'ache_dupla') {
+    const group = drawCard(room, 'ache_dupla', PAIR_GROUPS_DB);
+    room.roundData = group;
+    room.phase = 'dupla_debate';
+
+    const n = active.length;
+    const impCount = n % 2 === 1 ? 1 : 2;
+    const pairCount = Math.min(group.cards.length, Math.floor((n - impCount) / 2));
+    const chosenCards = shuffle(group.cards).slice(0, pairCount);
+
+    // Monta baralho exato de papéis: 2 cópias de cada carta + Impostor(es)
+    const deck = [];
+    chosenCards.forEach(card => {
+      deck.push({ role: 'Dupla', card });
+      deck.push({ role: 'Dupla', card });
+    });
+    while (deck.length < n) {
+      deck.push({ role: 'Impostor', card: null });
+    }
+    const dealt = shuffle(deck);
+
+    active.forEach((p, idx) => {
+      const d = dealt[idx];
+      if (d.role === 'Impostor') {
+        p.role = 'Impostor';
+        p.word = `Universo: ${group.universe}`;
+        p.clue = `Você é o IMPOSTOR! Não tem dupla. Use a dica do universo (${group.universe}) para dar pistas e convencer alguém a apertar a sua mão!`;
+        p.extraTag = 'SEM DUPLA';
+      } else {
+        p.role = 'Dupla';
+        p.word = d.card;
+        p.clue = `Universo: ${group.universe}. Dê dicas para encontrar quem também tirou "${d.card}" — sem entregar pro Impostor!`;
+        p.extraTag = `ACHE SUA DUPLA`;
+      }
+    });
+
+    room.dupla = {
+      universe: group.universe,
+      pairCount,
+      impostorCount: n - pairCount * 2,
+      tips: [],
+      handshakes: {},
+      revealed: false
+    };
+    return true;
+  }
+
+  // 2. LEILÃO DE TIME! (R$ 50, montar 5 vagas)
+  if (room.mode === 'leilao_time') {
+    const poolTheme = pickDraftTheme(room.theme);
+    const slots = DRAFT_POOL[poolTheme].slots;
+    const teams = {};
+    const budgets = {};
+    active.forEach(p => {
+      teams[p.name] = [];
+      budgets[p.name] = 50;
+      p.role = 'Participante';
+      p.word = 'Leilão de Time';
+      p.clue = 'Você tem R$ 50 para montar seu time de 5 vagas!';
+      p.extraTag = 'R$ 50';
+    });
+
+    // Monta fila equilibrada de lotes (pelo menos 3 por vaga de jogador, máx 24 lotes)
+    const queue = [];
+    const perSlot = Math.min(5, Math.max(3, active.length + 1));
+    slots.forEach(slot => {
+      const picks = buildShuffledSlotPool(poolTheme, slot, shuffle).slice(0, perSlot);
+      queue.push(...picks);
+    });
+    const finalQueue = shuffle(queue).slice(0, Math.min(24, Math.max(12, active.length * 5 + 3)));
+
+    room.roundData = { poolTheme, slots };
+    room.phase = 'leilao';
+    room.auction = {
+      poolTheme,
+      slots,
+      teams,
+      budgets,
+      queue: finalQueue,
+      currentIndex: 0,
+      currentBid: 0,
+      highestBidder: null,
+      passed: [],
+      log: [],
+      finished: false
+    };
+    return true;
+  }
+
+  // 3. JOGO DA MALETA! (5 posições, abrir maleta + 1 chance de "Ir pro Choque!")
+  if (room.mode === 'jogo_maleta') {
+    const poolTheme = pickDraftTheme(room.theme);
+    const slots = DRAFT_POOL[poolTheme].slots;
+    const teams = {};
+    active.forEach(p => {
+      teams[p.name] = [];
+      p.role = 'Participante';
+      p.word = 'Jogo da Maleta';
+      p.clue = 'Abra uma maleta e decida se fica ou vai pro choque!';
+      p.extraTag = '5 MALETAS';
+    });
+
+    room.roundData = { poolTheme, slots };
+    room.phase = 'maleta';
+    room.maleta = {
+      poolTheme,
+      slots,
+      roundIdx: 0,
+      teams,
+      turnOrder: shuffle(active.map(p => p.name)),
+      turnIndex: 0,
+      cases: [],
+      stage: 'escolher', // 'escolher' | 'decidir' | 'revelar_rodada'
+      pendingCaseId: null,
+      finished: false
+    };
+    setupMaletaRound(room, active, shuffle);
+    return true;
+  }
+
+  // 4. TROQUE PELO TIMER! (5 posições, cronômetro alvo + revelado vs ?)
+  if (room.mode === 'troque_timer') {
+    const poolTheme = pickDraftTheme(room.theme);
+    const slots = DRAFT_POOL[poolTheme].slots;
+    const teams = {};
+    active.forEach(p => {
+      teams[p.name] = [];
+      p.role = 'Participante';
+      p.word = 'Troque pelo Timer';
+      p.clue = 'Pare o cronômetro o mais perto do alvo para escolher primeiro!';
+      p.extraTag = 'CRONÔMETRO';
+    });
+
+    room.roundData = { poolTheme, slots };
+    room.phase = 'timer_draft';
+    room.timerDraft = {
+      poolTheme,
+      slots,
+      roundIdx: 0,
+      teams,
+      targetMs: 2000,
+      shownCard: null,
+      mysteryCard: null,
+      extraCards: [],
+      attempts: {}, // { [playerName]: { elapsedMs, diffMs } }
+      stage: 'cronometro', // 'cronometro' | 'escolher' | 'revelado'
+      roundWinner: null,
+      winnerChoice: null,
+      roundSummary: [],
+      finished: false
+    };
+    setupTimerDraftRound(room, active, shuffle);
+    return true;
+  }
+
+  return false;
+}
+
+function setupMaletaRound(room, active, shuffle) {
+  const m = room.maleta;
+  const slot = m.slots[m.roundIdx];
+  const caseCount = Math.max(5, Math.min(8, active.length + 2));
+  const pool = buildShuffledSlotPool(m.poolTheme, slot, shuffle).slice(0, caseCount);
+  m.cases = pool.map((item, idx) => ({
+    id: idx + 1,
+    item,
+    status: 'fechada', // 'fechada' | 'aberta_pendente' | 'pegada' | 'descartada'
+    owner: null
+  }));
+  m.turnOrder = shuffle(active.map(p => p.name));
+  m.turnIndex = 0;
+  m.stage = 'escolher';
+  m.pendingCaseId = null;
+}
+
+function setupTimerDraftRound(room, active, shuffle) {
+  const td = room.timerDraft;
+  const slot = td.slots[td.roundIdx];
+  const targets = [2000, 2500, 3000, 3500];
+  td.targetMs = targets[Math.floor(Math.random() * targets.length)];
+  const pool = buildShuffledSlotPool(td.poolTheme, slot, shuffle);
+  td.shownCard = pool[0];
+  td.mysteryCard = pool[1];
+  td.extraCards = pool.slice(2, Math.max(2, active.length + 1));
+  td.attempts = {};
+  td.stage = 'cronometro';
+  td.roundWinner = null;
+  td.winnerChoice = null;
+  td.roundSummary = [];
+}
+
+// Serializa dados seguros para o cliente
+function serializeExtraState(room) {
+  const out = { dupla: null, auction: null, maleta: null, timerDraft: null };
+
+  if (room.mode === 'ache_dupla' && room.dupla) {
+    out.dupla = {
+      universe: room.dupla.universe,
+      pairCount: room.dupla.pairCount,
+      impostorCount: room.dupla.impostorCount,
+      tips: room.dupla.tips.slice(-40),
+      chosenPlayers: Object.keys(room.dupla.handshakes),
+      handshakes: room.dupla.revealed ? room.dupla.handshakes : {},
+      revealed: room.dupla.revealed
+    };
+  }
+
+  if (room.mode === 'leilao_time' && room.auction) {
+    const a = room.auction;
+    out.auction = {
+      slots: a.slots,
+      teams: a.teams,
+      budgets: a.budgets,
+      currentItem: a.queue[a.currentIndex] || null,
+      currentIndex: a.currentIndex,
+      totalItems: a.queue.length,
+      currentBid: a.currentBid,
+      highestBidder: a.highestBidder,
+      passed: a.passed,
+      log: a.log.slice(-6),
+      finished: a.finished
+    };
+  }
+
+  if (room.mode === 'jogo_maleta' && room.maleta) {
+    const m = room.maleta;
+    const showAll = m.stage === 'revelar_rodada' || m.finished;
+    out.maleta = {
+      slots: m.slots,
+      roundIdx: m.roundIdx,
+      currentSlot: m.slots[m.roundIdx] || '',
+      teams: m.teams,
+      turnOrder: m.turnOrder,
+      turnIndex: m.turnIndex,
+      currentPlayer: m.turnOrder[m.turnIndex] || null,
+      stage: m.stage,
+      pendingCaseId: m.pendingCaseId,
+      cases: m.cases.map(c => ({
+        id: c.id,
+        status: c.status,
+        owner: c.owner,
+        item: (showAll || c.status === 'pegada' || c.status === 'aberta_pendente' || c.status === 'descartada') ? c.item : null
+      })),
+      finished: m.finished
+    };
+  }
+
+  if (room.mode === 'troque_timer' && room.timerDraft) {
+    const td = room.timerDraft;
+    const revealMystery = td.stage === 'revelado' || td.finished;
+    out.timerDraft = {
+      slots: td.slots,
+      roundIdx: td.roundIdx,
+      currentSlot: td.slots[td.roundIdx] || '',
+      teams: td.teams,
+      targetMs: td.targetMs,
+      shownCard: td.shownCard,
+      mysteryCard: revealMystery ? td.mysteryCard : null,
+      stoppedPlayers: Object.keys(td.attempts),
+      attempts: td.stage === 'cronometro' ? {} : td.attempts,
+      stage: td.stage,
+      roundWinner: td.roundWinner,
+      winnerChoice: td.winnerChoice,
+      roundSummary: td.roundSummary,
+      finished: td.finished
+    };
+  }
+
+  return out;
+}
+
+// Finaliza votação para Ache Sua Dupla OU para os 3 modos de Draft (Leilão / Maleta / Timer)
+function finishExtraVoting(room, ctx) {
+  const { io, broadcastRoom, serializePlayers, getPlayingParticipants, getLivesChampion, clearRoomTimer } = ctx;
+  const playing = getPlayingParticipants(room);
+
+  // 1. Revelação do ACHE SUA DUPLA (baseado em handshakes!)
+  if (room.mode === 'ache_dupla' && room.dupla) {
+    room.dupla.revealed = true;
+    room.votingRevealed = true;
+    clearRoomTimer(room);
+
+    const hs = room.dupla.handshakes;
+    const scoreDelta = {};
+    const livesDelta = {};
+    room.players.forEach(p => { scoreDelta[p.name] = 0; livesDelta[p.name] = 0; });
+
+    const impostors = playing.filter(p => p.role === 'Impostor');
+    const impostorNames = impostors.map(p => p.name);
+
+    const matchedPairs = [];
+    const matchedSet = new Set();
+    const trickedPlayers = [];
+
+    playing.forEach(p => {
+      const targetName = hs[p.name];
+      if (!targetName) return;
+      if (p.role !== 'Impostor' && impostorNames.includes(targetName)) {
+        trickedPlayers.push({ victim: p.name, impostor: targetName });
+      }
+    });
+
+    // Checa matches mútuos entre jogadores da mesma carta
+    playing.forEach(p => {
+      if (p.role === 'Impostor' || matchedSet.has(p.name)) return;
+      const tName = hs[p.name];
+      if (!tName) return;
+      const target = playing.find(x => x.name === tName);
+      if (target && target.role !== 'Impostor' && target.word === p.word && hs[target.name] === p.name) {
+        matchedPairs.push({ card: p.word, players: [p.name, target.name] });
+        matchedSet.add(p.name);
+        matchedSet.add(target.name);
+      }
+    });
+
+    const impostorWon = trickedPlayers.length > 0;
+
+    if (room.scoringMode === 'vidas') {
+      if (impostorWon) {
+        // Quem caiu no Impostor ou não achou sua dupla perde 1 vida
+        playing.forEach(p => {
+          if (p.role !== 'Impostor' && !matchedSet.has(p.name) && p.lives > 0) {
+            p.lives = Math.max(0, p.lives - 1);
+            livesDelta[p.name] = -1;
+          }
+        });
+      } else {
+        // Ninguém caiu no Impostor -> Impostor(es) perdem 1 vida!
+        impostors.forEach(imp => {
+          if (imp.lives > 0) {
+            imp.lives = Math.max(0, imp.lives - 1);
+            livesDelta[imp.name] = -1;
+          }
+        });
+      }
+    } else {
+      // Modo Pontos
+      matchedSet.forEach(name => {
+        const pl = room.players.find(x => x.name === name);
+        if (pl) {
+          pl.score += 2;
+          scoreDelta[pl.name] = 2;
+        }
+      });
+      trickedPlayers.forEach(({ impostor }) => {
+        const imp = room.players.find(x => x.name === impostor);
+        if (imp) {
+          imp.score += 3;
+          scoreDelta[imp.name] = (scoreDelta[imp.name] || 0) + 3;
+        }
+      });
+    }
+
+    const resObj = {
+      mode: 'ache_dupla',
+      scoringMode: room.scoringMode,
+      startingLives: room.startingLives,
+      championName: getLivesChampion(room),
+      universe: room.dupla.universe,
+      impostorName: impostorNames.join(' & '),
+      impostorNames,
+      impostorWon,
+      matchedPairs,
+      trickedPlayers,
+      handshakes: { ...hs },
+      identities: playing.map(p => ({ name: p.name, role: p.role, card: p.role === 'Impostor' ? 'IMPOSTOR' : p.word })),
+      scoreDelta,
+      livesDelta,
+      players: serializePlayers(room)
+    };
+
+    room.lastResult = resObj;
+    room.phase = 'resultado';
+    io.to(room.code).emit('resultado_votacao', resObj);
+    broadcastRoom(room);
+    return true;
+  }
+
+  // 2. Votação do Melhor Time nos 3 modos de Draft (Leilão, Maleta, Troque pelo Timer)
+  if (room.mode === 'leilao_time' || room.mode === 'jogo_maleta' || room.mode === 'troque_timer') {
+    room.votingRevealed = true;
+    clearRoomTimer(room);
+
+    const voteCounts = {};
+    playing.forEach(p => { voteCounts[p.name] = 0; });
+    Object.values(room.votes).forEach(t => {
+      if (voteCounts[t] !== undefined) voteCounts[t]++;
+    });
+
+    let maxVotes = 0;
+    let mostVoted = [];
+    Object.entries(voteCounts).forEach(([name, cnt]) => {
+      if (cnt > maxVotes) { maxVotes = cnt; mostVoted = [name]; }
+      else if (cnt === maxVotes && cnt > 0) mostVoted.push(name);
+    });
+
+    const scoreDelta = {};
+    const livesDelta = {};
+    room.players.forEach(p => { scoreDelta[p.name] = 0; livesDelta[p.name] = 0; });
+    const pts = mostVoted.length === 1 ? 3 : 2;
+
+    if (maxVotes > 0) {
+      if (room.scoringMode === 'vidas') {
+        if (mostVoted.length < playing.length) {
+          playing.forEach(p => {
+            if (!mostVoted.includes(p.name) && p.lives > 0) {
+              p.lives = Math.max(0, p.lives - 1);
+              livesDelta[p.name] = -1;
+            }
+          });
+        }
+      } else {
+        mostVoted.forEach(name => {
+          const w = room.players.find(p => p.name === name);
+          if (w) { w.score += pts; scoreDelta[w.name] = pts; }
+        });
+      }
+    }
+
+    const teams = room.auction ? room.auction.teams : room.maleta ? room.maleta.teams : room.timerDraft ? room.timerDraft.teams : {};
+    const resObj = {
+      mode: room.mode,
+      isDraftResult: true,
+      scoringMode: room.scoringMode,
+      startingLives: room.startingLives,
+      championName: getLivesChampion(room),
+      votes: { ...room.votes },
+      voteCounts,
+      mostVoted,
+      isTie: mostVoted.length > 1,
+      maxVotes,
+      pointsAwarded: maxVotes > 0 ? pts : 0,
+      teams,
+      scoreDelta,
+      livesDelta,
+      players: serializePlayers(room)
+    };
+
+    room.lastResult = resObj;
+    room.phase = 'resultado';
+    io.to(room.code).emit('resultado_votacao', resObj);
+    broadcastRoom(room);
+    return true;
+  }
+
+  return false;
+}
+
+// Registra os eventos Socket.io dos 4 modos novos
+function registerExtraModeHandlers(socket, ctx) {
+  const { io, findRoomBySocketId, isPlayerSpectator, getPlayingParticipants, broadcastRoom, shuffle } = ctx;
+
+  // ==================== ACHE SUA DUPLA ====================
+  socket.on('dupla_dica', ({ text }, callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || room.mode !== 'ache_dupla' || !room.dupla || room.dupla.revealed) {
+      return callback && callback({ success: false, error: 'Ação indisponível.' });
+    }
+    if (isPlayerSpectator(room, player)) {
+      return callback && callback({ success: false, error: 'Espectadores não enviam dicas.' });
+    }
+    const clean = String(text || '').trim().slice(0, 35);
+    if (!clean) return callback && callback({ success: false, error: 'Escreva uma palavra-dica!' });
+
+    room.dupla.tips.push({ player: player.name, text: clean });
+    io.to(room.code).emit('dupla_dica_nova', { player: player.name, text: clean });
+    broadcastRoom(room);
+    if (callback) callback({ success: true });
+  });
+
+  socket.on('dupla_escolher', ({ targetName }, callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || room.mode !== 'ache_dupla' || !room.dupla || room.dupla.revealed || room.phase === 'contagem') {
+      return callback && callback({ success: false, error: 'Escolha indisponível agora.' });
+    }
+    if (isPlayerSpectator(room, player)) {
+      return callback && callback({ success: false, error: 'Espectadores não escolhem dupla.' });
+    }
+    if (!targetName) {
+      delete room.dupla.handshakes[player.name];
+    } else {
+      if (targetName === player.name) {
+        return callback && callback({ success: false, error: 'Você não pode ser sua própria dupla!' });
+      }
+      const target = getPlayingParticipants(room).find(p => p.name === targetName);
+      if (!target) return callback && callback({ success: false, error: 'Jogador inválido.' });
+      room.dupla.handshakes[player.name] = targetName;
+    }
+    broadcastRoom(room);
+    if (callback) callback({ success: true });
+  });
+
+  // ==================== LEILÃO DE TIME ====================
+  function auctionEligiblePlayers(room) {
+    const a = room.auction;
+    const playing = getPlayingParticipants(room);
+    return playing.filter(p => {
+      const slotsLeft = a.slots.length - (a.teams[p.name] || []).length;
+      const budget = a.budgets[p.name] ?? 0;
+      return slotsLeft > 0 && budget >= slotsLeft;
+    });
+  }
+
+  function auctionMaxBid(room, playerName) {
+    const a = room.auction;
+    const slotsLeft = a.slots.length - (a.teams[playerName] || []).length;
+    if (slotsLeft <= 0) return 0;
+    const budget = a.budgets[playerName] ?? 0;
+    return Math.max(0, budget - (slotsLeft - 1));
+  }
+
+  function advanceAuctionLot(room) {
+    const a = room.auction;
+    const item = a.queue[a.currentIndex];
+    if (item && a.highestBidder) {
+      a.teams[a.highestBidder].push({ ...item, price: a.currentBid });
+      a.budgets[a.highestBidder] = Math.max(0, a.budgets[a.highestBidder] - a.currentBid);
+      a.log.push(`🔨 ${a.highestBidder} levou ${item.name} por R$ ${a.currentBid}!`);
+      io.to(room.code).emit('leilao_vendido', { buyer: a.highestBidder, item, price: a.currentBid });
+    } else if (item) {
+      a.log.push(`💨 Ninguém quis ${item.name}!`);
+    }
+
+    a.currentIndex += 1;
+    a.currentBid = 0;
+    a.highestBidder = null;
+    a.passed = [];
+
+    const eligible = auctionEligiblePlayers(room);
+    if (a.currentIndex >= a.queue.length || eligible.length === 0) {
+      a.finished = true;
+      room.phase = 'draft_votacao';
+    }
+    broadcastRoom(room);
+  }
+
+  function checkAuctionAutoHammer(room) {
+    const a = room.auction;
+    const eligible = auctionEligiblePlayers(room);
+    const activeBidders = eligible.filter(p => !a.passed.includes(p.name));
+    if (activeBidders.length === 0) {
+      advanceAuctionLot(room);
+      return;
+    }
+    if (a.highestBidder) {
+      // Se todos os outros elegíveis passaram ou não têm dinheiro para cobrir o lance, bate o martelo!
+      const challengers = activeBidders.filter(p => p.name !== a.highestBidder && auctionMaxBid(room, p.name) > a.currentBid);
+      if (challengers.length === 0) {
+        advanceAuctionLot(room);
+      }
+    }
+  }
+
+  socket.on('leilao_lance', ({ amount }, callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || room.mode !== 'leilao_time' || !room.auction || room.auction.finished || room.phase !== 'leilao') {
+      return callback && callback({ success: false, error: 'Leilão indisponível.' });
+    }
+    if (isPlayerSpectator(room, player)) return callback && callback({ success: false, error: 'Espectadores não dão lances.' });
+    const a = room.auction;
+    if (a.passed.includes(player.name)) return callback && callback({ success: false, error: 'Você já passou este lote.' });
+    if (a.highestBidder === player.name) return callback && callback({ success: false, error: 'Seu lance já é o maior!' });
+
+    const bid = Math.floor(Number(amount));
+    const maxAllowed = auctionMaxBid(room, player.name);
+    if (!Number.isFinite(bid) || bid <= a.currentBid) {
+      return callback && callback({ success: false, error: `O lance precisa ser maior que R$ ${a.currentBid}.` });
+    }
+    if (bid > maxAllowed) {
+      return callback && callback({ success: false, error: `Lance máximo permitido para fechar suas vagas: R$ ${maxAllowed}.` });
+    }
+
+    a.currentBid = bid;
+    a.highestBidder = player.name;
+    io.to(room.code).emit('leilao_novo_lance', { player: player.name, bid });
+    checkAuctionAutoHammer(room);
+    broadcastRoom(room);
+    if (callback) callback({ success: true });
+  });
+
+  socket.on('leilao_passar', (callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || room.mode !== 'leilao_time' || !room.auction || room.auction.finished || room.phase !== 'leilao') {
+      return callback && callback({ success: false, error: 'Ação indisponível.' });
+    }
+    const a = room.auction;
+    if (a.highestBidder === player.name) {
+      return callback && callback({ success: false, error: 'Você já está vencendo este lote!' });
+    }
+    if (!a.passed.includes(player.name)) a.passed.push(player.name);
+    checkAuctionAutoHammer(room);
+    broadcastRoom(room);
+    if (callback) callback({ success: true });
+  });
+
+  socket.on('leilao_martelo', (callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || !player.isHost || room.mode !== 'leilao_time' || !room.auction || room.auction.finished) {
+      return callback && callback({ success: false, error: 'Apenas o host pode bater o martelo.' });
+    }
+    advanceAuctionLot(room);
+    if (callback) callback({ success: true });
+  });
+
+  socket.on('leilao_ir_votacao', (callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || !player.isHost || room.mode !== 'leilao_time' || !room.auction) {
+      return callback && callback({ success: false, error: 'Apenas o host pode encerrar o leilão.' });
+    }
+    room.auction.finished = true;
+    room.phase = 'draft_votacao';
+    broadcastRoom(room);
+    if (callback) callback({ success: true });
+  });
+
+  // ==================== JOGO DA MALETA ====================
+  socket.on('maleta_abrir', ({ caseId }, callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || room.mode !== 'jogo_maleta' || !room.maleta || room.maleta.finished || room.maleta.stage !== 'escolher') {
+      return callback && callback({ success: false, error: 'Ação indisponível.' });
+    }
+    const m = room.maleta;
+    if (m.turnOrder[m.turnIndex] !== player.name) {
+      return callback && callback({ success: false, error: 'Não é sua vez de escolher maleta!' });
+    }
+    const target = m.cases.find(c => c.id === Number(caseId) && c.status === 'fechada');
+    if (!target) return callback && callback({ success: false, error: 'Maleta indisponível.' });
+
+    target.status = 'aberta_pendente';
+    m.pendingCaseId = target.id;
+    m.stage = 'decidir';
+    io.to(room.code).emit('maleta_aberta', { player: player.name, caseId: target.id, item: target.item });
+    broadcastRoom(room);
+    if (callback) callback({ success: true });
+  });
+
+  socket.on('maleta_decidir', ({ action, targetCaseId }, callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || room.mode !== 'jogo_maleta' || !room.maleta || room.maleta.finished || room.maleta.stage !== 'decidir') {
+      return callback && callback({ success: false, error: 'Ação indisponível.' });
+    }
+    const m = room.maleta;
+    if (m.turnOrder[m.turnIndex] !== player.name) {
+      return callback && callback({ success: false, error: 'Não é sua vez!' });
+    }
+    const pending = m.cases.find(c => c.id === m.pendingCaseId);
+    if (!pending) return callback && callback({ success: false, error: 'Maleta pendente não encontrada.' });
+
+    if (action === 'trocar') {
+      const closedList = m.cases.filter(c => c.status === 'fechada');
+      if (closedList.length === 0) {
+        return callback && callback({ success: false, error: 'Não há outra maleta fechada para trocar.' });
+      }
+      const swapped = closedList.find(c => c.id === Number(targetCaseId)) || closedList[Math.floor(Math.random() * closedList.length)];
+      pending.status = 'descartada';
+      swapped.status = 'pegada';
+      swapped.owner = player.name;
+      m.teams[player.name].push(swapped.item);
+      io.to(room.code).emit('maleta_decisao', { player: player.name, shocked: true, item: swapped.item, dropped: pending.item });
+    } else {
+      pending.status = 'pegada';
+      pending.owner = player.name;
+      m.teams[player.name].push(pending.item);
+      io.to(room.code).emit('maleta_decisao', { player: player.name, shocked: false, item: pending.item });
+    }
+
+    m.pendingCaseId = null;
+    m.turnIndex += 1;
+    if (m.turnIndex >= m.turnOrder.length) {
+      m.stage = 'revelar_rodada';
+    } else {
+      m.stage = 'escolher';
+    }
+    broadcastRoom(room);
+    if (callback) callback({ success: true });
+  });
+
+  socket.on('maleta_proxima', (callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || !player.isHost || room.mode !== 'jogo_maleta' || !room.maleta || room.maleta.finished) {
+      return callback && callback({ success: false, error: 'Apenas o host pode avançar.' });
+    }
+    const m = room.maleta;
+    m.roundIdx += 1;
+    if (m.roundIdx >= m.slots.length) {
+      m.finished = true;
+      room.phase = 'draft_votacao';
+    } else {
+      setupMaletaRound(room, getPlayingParticipants(room), shuffle);
+    }
+    broadcastRoom(room);
+    if (callback) callback({ success: true });
+  });
+
+  // ==================== TROQUE PELO TIMER ====================
+  function finalizeTimerCronometro(room) {
+    const td = room.timerDraft;
+    const playing = getPlayingParticipants(room);
+    const ranked = playing.map(p => {
+      const att = td.attempts[p.name];
+      return {
+        name: p.name,
+        diffMs: att ? att.diffMs : 999999
+      };
+    }).sort((a, b) => a.diffMs - b.diffMs);
+
+    td.roundWinner = ranked[0] ? ranked[0].name : null;
+    td.stage = 'escolher';
+    io.to(room.code).emit('timer_vencedor_rodada', { winner: td.roundWinner, targetMs: td.targetMs, attempts: td.attempts });
+    broadcastRoom(room);
+  }
+
+  socket.on('timer_parar', ({ elapsedMs }, callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || room.mode !== 'troque_timer' || !room.timerDraft || room.timerDraft.stage !== 'cronometro') {
+      return callback && callback({ success: false, error: 'Cronômetro não está ativo.' });
+    }
+    if (isPlayerSpectator(room, player)) return callback && callback({ success: false, error: 'Espectadores não participam.' });
+    const td = room.timerDraft;
+    if (td.attempts[player.name]) return callback && callback({ success: false, error: 'Você já parou o cronômetro!' });
+
+    const ms = Math.min(20000, Math.max(0, Math.round(Number(elapsedMs) || 0)));
+    td.attempts[player.name] = {
+      elapsedMs: ms,
+      diffMs: Math.abs(ms - td.targetMs)
+    };
+
+    const playing = getPlayingParticipants(room);
+    if (playing.every(p => Boolean(td.attempts[p.name]))) {
+      finalizeTimerCronometro(room);
+    } else {
+      broadcastRoom(room);
+    }
+    if (callback) callback({ success: true });
+  });
+
+  socket.on('timer_fechar_cronometro', (callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || !player.isHost || room.mode !== 'troque_timer' || !room.timerDraft || room.timerDraft.stage !== 'cronometro') {
+      return callback && callback({ success: false, error: 'Apenas o host pode fechar o cronômetro.' });
+    }
+    finalizeTimerCronometro(room);
+    if (callback) callback({ success: true });
+  });
+
+  socket.on('timer_escolher', ({ choice }, callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || room.mode !== 'troque_timer' || !room.timerDraft || room.timerDraft.stage !== 'escolher') {
+      return callback && callback({ success: false, error: 'Escolha indisponível.' });
+    }
+    const td = room.timerDraft;
+    if (td.roundWinner !== player.name && !player.isHost) {
+      return callback && callback({ success: false, error: `Aguarde ${td.roundWinner} escolher!` });
+    }
+
+    const pickMystery = choice === 'misteriosa';
+    td.winnerChoice = pickMystery ? 'misteriosa' : 'revelada';
+    const winnerCard = pickMystery ? td.mysteryCard : td.shownCard;
+    const secondCard = pickMystery ? td.shownCard : td.mysteryCard;
+
+    const playing = getPlayingParticipants(room);
+    const ranked = playing.map(p => ({
+      name: p.name,
+      diffMs: td.attempts[p.name] ? td.attempts[p.name].diffMs : 999999
+    })).sort((a, b) => a.diffMs - b.diffMs);
+
+    const cardsForRank = [winnerCard, secondCard, ...td.extraCards];
+    td.roundSummary = [];
+    ranked.forEach((entry, idx) => {
+      const card = cardsForRank[idx] || td.extraCards[idx % Math.max(1, td.extraCards.length)] || secondCard;
+      td.teams[entry.name].push(card);
+      td.roundSummary.push({ player: entry.name, card, isWinner: idx === 0 });
+    });
+
+    td.stage = 'revelado';
+    io.to(room.code).emit('timer_rodada_revelada', {
+      winner: td.roundWinner,
+      choice: td.winnerChoice,
+      mysteryCard: td.mysteryCard,
+      summary: td.roundSummary
+    });
+    broadcastRoom(room);
+    if (callback) callback({ success: true });
+  });
+
+  socket.on('timer_proxima', (callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || !player.isHost || room.mode !== 'troque_timer' || !room.timerDraft || room.timerDraft.finished) {
+      return callback && callback({ success: false, error: 'Apenas o host pode avançar.' });
+    }
+    const td = room.timerDraft;
+    td.roundIdx += 1;
+    if (td.roundIdx >= td.slots.length) {
+      td.finished = true;
+      room.phase = 'draft_votacao';
+    } else {
+      setupTimerDraftRound(room, getPlayingParticipants(room), shuffle);
+    }
+    broadcastRoom(room);
+    if (callback) callback({ success: true });
+  });
+}
+
+module.exports = {
+  initExtraMode,
+  serializeExtraState,
+  finishExtraVoting,
+  registerExtraModeHandlers
+};
