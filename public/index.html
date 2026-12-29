@@ -2376,13 +2376,26 @@
         el.btnTdChrono.className = 'w-full py-3.5 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 text-white font-black text-sm active:scale-95 shadow-lg animate-pulse';
         playTone(600, 0.08, 'triangle', 0.06);
         tickTdChrono();
+        socket.emit('timer_iniciar', (res) => {
+          if (res && !res.success) {
+            stopLocalTdChrono();
+            el.btnTdChrono.textContent = '▶️ INICIAR CRONÔMETRO';
+            el.btnTdChrono.className = 'w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black text-sm active:scale-95 shadow-lg';
+            showToast(res.error || 'Não foi possível iniciar.', 'error');
+          }
+        });
       } else {
-        const elapsedMs = Math.round(performance.now() - tdStartAt);
+        const localElapsedMs = Math.round(performance.now() - tdStartAt);
         stopLocalTdChrono();
-        el.tdClockDisplay.textContent = `${(elapsedMs / 1000).toFixed(2)}s`;
+        el.tdClockDisplay.textContent = `${(localElapsedMs / 1000).toFixed(2)}s`;
         playTone(880, 0.12, 'triangle', 0.08);
-        socket.emit('timer_parar', { elapsedMs }, (res) => {
-          if (!res.success) showToast(res.error, 'error');
+        // O servidor mede o tempo oficial (anti-trapaça) e devolve em res.elapsedMs
+        socket.emit('timer_parar', {}, (res) => {
+          if (!res || !res.success) {
+            showToast((res && res.error) || 'Erro ao parar.', 'error');
+          } else if (typeof res.elapsedMs === 'number') {
+            el.tdClockDisplay.textContent = `${(res.elapsedMs / 1000).toFixed(2)}s`;
+          }
         });
       }
     });

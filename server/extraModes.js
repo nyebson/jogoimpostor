@@ -223,6 +223,7 @@ function initExtraMode(room, active, helpers) {
       mysteryCard: null,
       extraCards: [],
       attempts: {},
+      startedAt: {},
       stage: 'cronometro',
       roundWinner: null,
       winnerChoice: null,
@@ -273,6 +274,7 @@ function setupTimerDraftRound(room, active, shuffle) {
   td.mysteryCard = pool[1];
   td.extraCards = pool.slice(2, Math.max(2, active.length + 1));
   td.attempts = {};
+  td.startedAt = {};
   td.stage = 'cronometro';
   td.roundWinner = null;
   td.winnerChoice = null;
@@ -821,7 +823,7 @@ function registerExtraModeHandlers(socket, ctx) {
     if (callback) callback({ success: true });
   });
 
-  // ==================== TROQUE PELO TIMER ====================
+  // ==================== TROQUE PELO TIMER (medido no servidor — anti-trapaça) ====================
   function finalizeTimerCronometro(room) {
     const td = room.timerDraft;
     const playing = getPlayingParticipants(room);
@@ -836,7 +838,22 @@ function registerExtraModeHandlers(socket, ctx) {
     broadcastRoom(room);
   }
 
-  socket.on('timer_parar', ({ elapsedMs }, callback) => {
+  socket.on('timer_iniciar', (callback) => {
+    const { room, player } = findRoomBySocketId(socket.id);
+    if (!room || room.mode !== 'troque_timer' || !room.timerDraft || room.timerDraft.stage !== 'cronometro') {
+      return callback && callback({ success: false, error: 'Cronômetro não está ativo.' });
+    }
+    if (isPlayerSpectator(room, player)) return callback && callback({ success: false, error: 'Espectadores não participam.' });
+    const td = room.timerDraft;
+    if (td.attempts[player.name]) return callback && callback({ success: false, error: 'Você já parou o cronômetro!' });
+    if (!td.startedAt) td.startedAt = {};
+    if (!td.startedAt[player.name]) {
+      td.startedAt[player.name] = Date.now();
+    }
+    if (callback) callback({ success: true });
+  });
+
+  socket.on('timer_parar', (_payload, callback) => {
     const { room, player } = findRoomBySocketId(socket.id);
     if (!room || room.mode !== 'troque_timer' || !room.timerDraft || room.timerDraft.stage !== 'cronometro') {
       return callback && callback({ success: false, error: 'Cronômetro não está ativo.' });
@@ -845,7 +862,12 @@ function registerExtraModeHandlers(socket, ctx) {
     const td = room.timerDraft;
     if (td.attempts[player.name]) return callback && callback({ success: false, error: 'Você já parou o cronômetro!' });
 
-    const ms = Math.min(20000, Math.max(0, Math.round(Number(elapsedMs) || 0)));
+    // Ignora qualquer tempo enviado pelo cliente e mede estritamente pelo relógio do servidor
+    const started = td.startedAt && td.startedAt[player.name];
+    if (!started) {
+      return callback && callback({ success: false, error: 'Inicie o cronômetro antes de parar!' });
+    }
+    const ms = Math.min(20000, Math.max(0, Date.now() - started));
     td.attempts[player.name] = { elapsedMs: ms, diffMs: Math.abs(ms - td.targetMs) };
 
     const playing = getPlayingParticipants(room);
@@ -854,7 +876,7 @@ function registerExtraModeHandlers(socket, ctx) {
     } else {
       broadcastRoom(room);
     }
-    if (callback) callback({ success: true });
+    if (callback) callback({ success: true, elapsedMs: ms });
   });
 
   socket.on('timer_fechar_cronometro', (callback) => {
@@ -924,9 +946,112 @@ function registerExtraModeHandlers(socket, ctx) {
   });
 }
 
+/**
+ * Limpa referências a um jogador removido (saída, kick ou expiração de 30s)
+ * nos modos Maleta, Troque pelo Timer, Ache Sua Dupla e Leilão, evitando travamentos.
+ */
+function handleExtraPlayerRemoved(room, playerName, { io, getPlayingParticipants }) {
+  // 1) Jogo da Maleta: remove da fila de turnos, devolve maleta pendente e avança fase se necessário
+  if (room.maleta && !room.maleta.finished) {
+    const m = room.maleta;
+    delete m.teams[playerName];
+
+    // Se saiu segurando uma maleta aberta pendente, devolve ela para o jogo como fechada
+    m.cases.forEach(c => {
+      if (c.owner === playerName && c.status === 'aberta_pendente') {
+        c.status = 'fechada';
+        c.owner = null;
+      }
+    });
+
+    const idx = m.turnOrder.indexOf(playerName);
+    if (idx !== -1) {
+      m.turnOrder.splice(idx, 1);
+      if (idx < m.turnIndex) {
+        m.turnIndex = Math.max(0, m.turnIndex - 1);
+      }
+    }
+
+    if (m.stage === 'escolher' && m.turnIndex >= m.turnOrder.length) {
+      if (m.turnOrder.length > 0) {
+        m.stage = 'decidir';
+        m.turnIndex = 0;
+      } else {
+        m.stage = 'revelar_rodada';
+      }
+    } else if (m.stage === 'decidir' && m.turnIndex >= m.turnOrder.length) {
+      m.stage = 'revelar_rodada';
+    }
+  }
+
+  // 2) Troque pelo Timer: limpa tentativa/time e destrava cronômetro ou escolha do vencedor
+  if (room.timerDraft && !room.timerDraft.finished) {
+    const td = room.timerDraft;
+    delete td.teams[playerName];
+    delete td.attempts[playerName];
+    if (td.startedAt) delete td.startedAt[playerName];
+    td.roundSummary = (td.roundSummary || []).filter(s => s.player !== playerName);
+
+    const playing = getPlayingParticipants(room);
+    if (playing.length > 0) {
+      if (td.stage === 'cronometro' && playing.every(p => Boolean(td.attempts[p.name]))) {
+        const ranked = playing.map(p => ({
+          name: p.name,
+          diffMs: td.attempts[p.name] ? td.attempts[p.name].diffMs : 999999
+        })).sort((a, b) => a.diffMs - b.diffMs);
+        td.roundWinner = ranked[0] ? ranked[0].name : null;
+        td.stage = 'escolher';
+        io.to(room.code).emit('timer_vencedor_rodada', {
+          winner: td.roundWinner,
+          targetMs: td.targetMs,
+          attempts: td.attempts
+        });
+      } else if (td.stage === 'escolher' && td.roundWinner === playerName) {
+        const ranked = playing.map(p => ({
+          name: p.name,
+          diffMs: td.attempts[p.name] ? td.attempts[p.name].diffMs : 999999
+        })).sort((a, b) => a.diffMs - b.diffMs);
+        td.roundWinner = ranked[0] ? ranked[0].name : null;
+      }
+    }
+  }
+
+  // 3) Ache Sua Dupla: remove apertos de mão do jogador e os que apontavam para ele
+  if (room.dupla && !room.dupla.revealed) {
+    delete room.dupla.handshakes[playerName];
+    Object.entries(room.dupla.handshakes).forEach(([from, to]) => {
+      if (to === playerName) delete room.dupla.handshakes[from];
+    });
+  }
+
+  // 4) Leilão: remove do time/lances e cancela encaixe pendente se era dele
+  if (room.auction && !room.auction.finished) {
+    const a = room.auction;
+    delete a.teams[playerName];
+    delete a.budgets[playerName];
+    a.passed = a.passed.filter(n => n !== playerName);
+    if (a.highestBidder === playerName) {
+      a.highestBidder = null;
+      a.currentBid = 0;
+    }
+    if (a.pendingPlacement && a.pendingPlacement.player === playerName) {
+      a.pendingPlacement = null;
+      a.currentIndex += 1;
+      a.currentBid = 0;
+      a.highestBidder = null;
+      a.passed = [];
+      if (a.currentIndex >= a.queue.length) {
+        a.finished = true;
+        room.phase = 'draft_votacao';
+      }
+    }
+  }
+}
+
 module.exports = {
   initExtraMode,
   serializeExtraState,
   finishExtraVoting,
-  registerExtraModeHandlers
+  registerExtraModeHandlers,
+  handleExtraPlayerRemoved
 };

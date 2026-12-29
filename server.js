@@ -27,7 +27,8 @@ const {
   initExtraMode,
   serializeExtraState,
   finishExtraVoting,
-  registerExtraModeHandlers
+  registerExtraModeHandlers,
+  handleExtraPlayerRemoved
 } = require('./server/extraModes');
 
 const app = express();
@@ -599,18 +600,26 @@ function removePlayerFromRoom(room, player, reason = 'saiu') {
   });
   room.speakingOrder = room.speakingOrder.filter(n => n !== player.name);
 
+function removeFromTurnOrder(state, playerName) {
+  if (!state || !Array.isArray(state.turnOrder) || state.turnOrder.length === 0) return -1;
+  const removedIdx = state.turnOrder.indexOf(playerName);
+  if (removedIdx === -1) return -1;
+  state.turnOrder.splice(removedIdx, 1);
+  if (removedIdx < state.turnIndex) {
+    state.turnIndex = Math.max(0, state.turnIndex - 1);
+  }
+  if (state.turnOrder.length > 0 && state.turnIndex >= state.turnOrder.length) {
+    state.turnIndex = state.turnIndex % state.turnOrder.length;
+  }
+  return removedIdx;
+}
+
   if (room.drawing.turnOrder.length > 0) {
-    room.drawing.turnOrder = room.drawing.turnOrder.filter(n => n !== player.name);
-    if (room.drawing.turnOrder.length > 0) {
-      room.drawing.turnIndex = room.drawing.turnIndex % room.drawing.turnOrder.length;
-    }
+    removeFromTurnOrder(room.drawing, player.name);
   }
 
   if (room.secretWord && room.secretWord.turnOrder.length > 0) {
-    room.secretWord.turnOrder = room.secretWord.turnOrder.filter(n => n !== player.name);
-    if (room.secretWord.turnOrder.length > 0) {
-      room.secretWord.turnIndex = room.secretWord.turnIndex % room.secretWord.turnOrder.length;
-    }
+    removeFromTurnOrder(room.secretWord, player.name);
   }
 
   if (room.forbidden && room.forbidden.turnOrder.length > 0) {
@@ -620,11 +629,15 @@ function removePlayerFromRoom(room, player, reason = 'saiu') {
         room.forbidden.pending = null;
       }
     }
-    room.forbidden.turnOrder = room.forbidden.turnOrder.filter(n => n !== player.name);
-    if (room.forbidden.turnOrder.length > 0) {
-      room.forbidden.turnIndex = room.forbidden.turnIndex % room.forbidden.turnOrder.length;
-    }
+    removeFromTurnOrder(room.forbidden, player.name);
   }
+
+  // Limpa estados dos modos extras (Maleta, Troque pelo Timer, Ache Sua Dupla e Leilão)
+  handleExtraPlayerRemoved(room, player.name, {
+    io,
+    getPlayingParticipants,
+    shuffle
+  });
 
   if (room.players.length === 0) {
     clearRoomTimer(room);
@@ -686,6 +699,20 @@ function removePlayerFromRoom(room, player, reason = 'saiu') {
 
 io.on('connection', (socket) => {
   console.log(`[CONEXÃO] Novo socket conectado: ${socket.id}`);
+
+  // Blindagem global contra pacotes malformados ou falta de callback (impede queda do processo)
+  const rawOn = socket.on.bind(socket);
+  socket.on = (event, handler) => rawOn(event, async (...args) => {
+    try {
+      await handler(...args);
+    } catch (err) {
+      console.error(`[ERRO ${event}]`, err.message);
+      const lastArg = args[args.length - 1];
+      if (typeof lastArg === 'function') {
+        try { lastArg({ success: false, error: 'Requisição inválida.' }); } catch {}
+      }
+    }
+  });
 
   // 1. Criar sala (aceita string ou objeto { playerName, usedHistory, customDecks, sessionId })
   socket.on('criar_sala', (payload, callback) => {
@@ -1560,6 +1587,9 @@ io.on('connection', (socket) => {
   });
 
   // 8. Votar em jogador
+  const VOTE_ALLOWED_PHASES = new Set(['debate', 'pp_debate', 'letra_votacao', 'draft_votacao']);
+  const REVEAL_ALLOWED_PHASES = new Set(['debate', 'pp_debate', 'letra_votacao', 'draft_votacao', 'dupla_debate']);
+
   socket.on('votar_jogador', ({ targetName }, callback) => {
     try {
       const { room, player } = findRoomBySocketId(socket.id);
@@ -1569,7 +1599,7 @@ io.on('connection', (socket) => {
       if (room.votingRevealed || room.phase === 'contagem') {
         return callback({ success: false, error: 'A votação já foi encerrada.' });
       }
-      if (['resposta', 'proibida', 'letra_envio', 'leilao', 'maleta', 'timer_draft', 'dupla_debate', 'palavra_dicas', 'pp_resposta'].includes(room.phase)) {
+      if (!VOTE_ALLOWED_PHASES.has(room.phase)) {
         return callback({ success: false, error: 'A votação ainda não começou.' });
       }
 
@@ -1605,6 +1635,9 @@ io.on('connection', (socket) => {
       if (!player.isHost) return callback({ success: false, error: 'Apenas o host pode encerrar a votação.' });
       if (room.state !== 'jogando' || room.votingRevealed || room.phase === 'contagem') {
         return callback({ success: false, error: 'Votação já encerrada ou em contagem.' });
+      }
+      if (!REVEAL_ALLOWED_PHASES.has(room.phase)) {
+        return callback({ success: false, error: 'Ainda não é hora de revelar a votação!' });
       }
 
       room.phase = 'contagem';
