@@ -170,6 +170,51 @@
     </div>
   </div>
 
+  <!-- Modal: Como Jogar -->
+  <div id="modal-help" class="fixed inset-0 z-50 hidden bg-slate-950/85 backdrop-blur-md flex items-end sm:items-center justify-center p-3">
+    <div class="glass-panel w-full max-w-md max-h-[85vh] flex flex-col rounded-2xl border border-amber-400/35 shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800/80 bg-slate-950/60">
+        <div>
+          <h3 class="text-sm font-black text-white">📖 Como Jogar — Impostor Resenha</h3>
+          <p class="text-[10px] font-bold text-amber-300 uppercase tracking-wider">Guia rápido dos 8 modos</p>
+        </div>
+        <button id="btn-close-help" type="button" class="p-1.5 rounded-lg bg-slate-900 text-slate-400 hover:text-white border border-slate-800">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-4 overflow-y-auto space-y-2.5 text-xs text-slate-300 leading-relaxed custom-scroll">
+        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
+          <strong class="text-amber-300 block">❓ Pergunta Secreta (às cegas)</strong>
+          Todos respondem em segredo sem saber se são Impostor. Quando as lousas abrem, o Impostor descobre que tinha uma pergunta diferente/oposta e precisa sustentar a tese!
+        </div>
+        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
+          <strong class="text-amber-300 block">🎨 Impostor pelo Desenho</strong>
+          Lousa compartilhada com 1 traço por turno (você pode refazer antes de confirmar!). O Impostor vê apenas uma dica relacionada.
+        </div>
+        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
+          <strong class="text-amber-300 block">🔤 Palavra Secreta (às cegas)</strong>
+          Civis e Impostor recebem palavras parecidas (ex.: Messi vs Cristiano). Ninguém sabe se é o Impostor até a revelação dos votos!
+        </div>
+        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
+          <strong class="text-amber-300 block">🏟️ Locais • 📂 Categoria • 🎬 Filmes</strong>
+          O Impostor sempre recebe uma dica útil (o local sem função, só a categoria ou gênero+ano) para tentar se misturar.
+        </div>
+        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
+          <strong class="text-amber-300 block">🚫 Palavra Proibida! (2+ jogadores)</strong>
+          Citem nomes da categoria na vez: 1 palavra secreta dá vitória na hora e 1 elimina! Palavras comuns passam pelo <strong>VAR da Resenha</strong>.
+        </div>
+        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
+          <strong class="text-amber-300 block">🔠 Melhor por Letra! (2+ jogadores)</strong>
+          Critério + letra sorteada: quem enviar primeiro trava a resposta (<em>"Eu tenho!"</em>) e todos votam na melhor no <strong>3, 2, 1</strong>!
+        </div>
+        <div class="bg-violet-950/40 border border-violet-500/30 rounded-xl p-2.5 text-[11px]">
+          <strong class="text-violet-200 block">🏆 Pontos vs ❤️ Vidas • 📱 Reconexão</strong>
+          No modo Vidas, quem zera os corações vira <strong>Espectador 👻</strong> até o Host resetar. Se o celular bloquear a tela, você tem <strong>30s</strong> para voltar sem perder a sala!
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Background Decorativo (Roxo + Amarelo estilo Resenha) -->
   <div class="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
     <div class="absolute -top-40 -right-32 w-96 h-96 bg-violet-700/25 rounded-full blur-[120px]"></div>
@@ -188,13 +233,16 @@
         <span class="text-[10px] font-extrabold tracking-[0.22em] text-amber-300 uppercase">Resenha</span>
       </div>
     </div>
-    <div class="flex items-center gap-2">
+    <div class="flex items-center gap-1.5">
+      <button id="btn-open-help" type="button" class="p-2 rounded-full bg-slate-900/90 border border-slate-800 text-slate-300 hover:text-amber-300 transition-colors" title="Como jogar">
+        <i data-lucide="help-circle" class="w-4 h-4"></i>
+      </button>
       <button id="btn-toggle-sound" type="button" class="p-2 rounded-full bg-slate-900/90 border border-slate-800 text-slate-300 hover:text-amber-300 transition-colors" title="Ativar/Desativar som">
         <i data-lucide="volume-2" class="w-4 h-4"></i>
       </button>
       <span id="conn-badge" class="text-[11px] bg-slate-900/90 border border-slate-800 text-slate-300 py-1 px-2.5 rounded-full flex items-center gap-1.5 font-semibold">
-        <span id="conn-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-        Online
+        <span id="conn-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+        <span id="conn-text">Conectando...</span>
       </span>
     </div>
   </header>
@@ -359,7 +407,7 @@
           </div>
         </div>
 
-        <!-- Sistema de Disputa: Pontos vs Vidas -->
+        <!-- Sistema de Disputa: Pontos vs Vidas + Qtd Impostores -->
         <div class="space-y-1.5 pt-2 border-t border-slate-800/70">
           <div class="flex items-center justify-between">
             <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Sistema de Disputa</span>
@@ -378,6 +426,16 @@
           </div>
           <div id="lobby-scoring-guest" class="text-[11px] font-bold py-2 px-2.5 rounded-xl border border-slate-800 bg-slate-950/60 text-slate-300 text-center">
             🏆 Pontos
+          </div>
+
+          <!-- Qtd de Impostores (2 impostores em salas 6+) -->
+          <div id="lobby-impostor-count-wrap" class="pt-1.5 flex items-center justify-between gap-2">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Impostores (6+ p/ 2)</span>
+            <div id="lobby-impostor-host" class="hidden flex items-center gap-1">
+              <button type="button" data-impcount="1" class="impcount-btn text-[10px] font-black px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-950 text-slate-300">1</button>
+              <button type="button" data-impcount="2" class="impcount-btn text-[10px] font-black px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-950 text-slate-300">2</button>
+            </div>
+            <span id="lobby-impostor-guest" class="text-[11px] font-bold text-slate-300">1 Impostor</span>
           </div>
         </div>
 
@@ -448,6 +506,11 @@
             Iniciar
           </button>
         </div>
+      </div>
+
+      <!-- Banner de Modo Espectador (sem vidas) -->
+      <div id="spectator-banner" class="hidden rounded-xl p-3 bg-slate-900/90 border border-rose-500/40 text-center text-xs font-bold text-rose-200">
+        👻 Você está no <strong>Modo Espectador</strong> (sem vidas). Acompanhe a rodada até o Host resetar as vidas!
       </div>
 
       <!-- Ordem de Fala Aleatória -->
@@ -543,6 +606,16 @@
         </div>
 
         <canvas id="drawing-canvas" width="600" height="450" class="w-full aspect-[4/3] rounded-xl bg-slate-950 border-2 border-slate-800"></canvas>
+
+        <!-- Barra de confirmação de traço (evita toque acidental no celular!) -->
+        <div id="draw-confirm-bar" class="hidden grid grid-cols-2 gap-2">
+          <button id="btn-draw-confirm" type="button" class="py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs active:scale-95">
+            ✅ Confirmar traço
+          </button>
+          <button id="btn-draw-undo" type="button" class="py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-bold text-xs active:scale-95">
+            ↩️ Refazer
+          </button>
+        </div>
 
         <!-- Ferramentas de Cor (ativas só na sua vez) -->
         <div id="draw-tools" class="flex items-center justify-between gap-2">
@@ -830,8 +903,12 @@
       toastContainer: document.getElementById('toast-container'),
       toast: document.getElementById('toast'),
       toastMsg: document.getElementById('toast-message'),
+      btnOpenHelp: document.getElementById('btn-open-help'),
+      modalHelp: document.getElementById('modal-help'),
+      btnCloseHelp: document.getElementById('btn-close-help'),
       btnSound: document.getElementById('btn-toggle-sound'),
       connDot: document.getElementById('conn-dot'),
+      connText: document.getElementById('conn-text'),
       countdownOverlay: document.getElementById('countdown-overlay'),
       countdownNumber: document.getElementById('countdown-number'),
       // Welcome
@@ -858,6 +935,9 @@
       scoringHost: document.getElementById('lobby-scoring-host'),
       scoringGuest: document.getElementById('lobby-scoring-guest'),
       livesCountWrap: document.getElementById('lobby-lives-count-wrap'),
+      impostorCountWrap: document.getElementById('lobby-impostor-count-wrap'),
+      impostorHost: document.getElementById('lobby-impostor-host'),
+      impostorGuest: document.getElementById('lobby-impostor-guest'),
       infiniteHost: document.getElementById('lobby-infinite-host'),
       btnOpenCustom: document.getElementById('btn-open-custom-deck'),
       btnOpenAI: document.getElementById('btn-open-ai-deck'),
@@ -897,6 +977,7 @@
       timerDisplay: document.getElementById('debate-timer-display'),
       btnTimerToggle: document.getElementById('btn-timer-toggle'),
       speakingOrderList: document.getElementById('speaking-order-list'),
+      spectatorBanner: document.getElementById('spectator-banner'),
       gameCard: document.getElementById('game-card'),
       cardHidden: document.getElementById('card-hidden-state'),
       cardRevealed: document.getElementById('card-revealed-state'),
@@ -924,6 +1005,9 @@
       drawTurnLabel: document.getElementById('draw-turn-label'),
       drawCounter: document.getElementById('draw-counter-badge'),
       canvas: document.getElementById('drawing-canvas'),
+      drawConfirmBar: document.getElementById('draw-confirm-bar'),
+      btnDrawConfirm: document.getElementById('btn-draw-confirm'),
+      btnDrawUndo: document.getElementById('btn-draw-undo'),
       btnDrawSkip: document.getElementById('btn-draw-skip'),
       btnDrawClear: document.getElementById('btn-draw-clear'),
       btnDrawToVote: document.getElementById('btn-draw-to-vote'),
@@ -995,6 +1079,8 @@
     let selectedColor = '#f8fafc';
     let isDrawing = false;
     let currentStrokePoints = [];
+    let pendingStroke = null;
+    let committedStrokes = [];
     let hasDrawnOnce = false;
     let hostCustomDecks = {};
     let selectedAICount = 3;
@@ -1002,6 +1088,27 @@
     const HISTORY_KEY = 'resenha_history_v1';
     const CUSTOM_DECKS_KEY = 'resenha_custom_decks_v1';
     const AI_PIN_KEY = 'resenha_ai_pin_v1';
+    const SESSION_KEY = 'resenha_active_session_v1';
+
+    function saveActiveSession(roomCode, sessionId, playerName) {
+      try {
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify({ roomCode, sessionId, playerName }));
+      } catch (_) {}
+    }
+    function loadActiveSession() {
+      try {
+        const raw = sessionStorage.getItem(SESSION_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (_) {
+        return null;
+      }
+    }
+    function clearActiveSession() {
+      try { sessionStorage.removeItem(SESSION_KEY); } catch (_) {}
+    }
+    function amISpectator() {
+      return Boolean(localPlayer.role === 'Espectador');
+    }
 
     function loadJSON(key, fallback) {
       try {
@@ -1036,6 +1143,12 @@
       lucide.createIcons();
     }
     updateSoundIcon();
+
+    el.btnOpenHelp.addEventListener('click', () => {
+      el.modalHelp.classList.remove('hidden');
+      lucide.createIcons();
+    });
+    el.btnCloseHelp.addEventListener('click', () => el.modalHelp.classList.add('hidden'));
 
     el.btnSound.addEventListener('click', () => {
       soundEnabled = !soundEnabled;
@@ -1119,9 +1232,18 @@
       }
     }
 
-    // ==================== DESENHO (CANVAS 1 TRAÇO POR TURNO) ====================
+    // ==================== DESENHO (CANVAS 1 TRAÇO POR TURNO COM CONFIRMAÇÃO) ====================
     function clearCanvasLocal() {
+      committedStrokes = [];
+      pendingStroke = null;
+      el.drawConfirmBar.classList.add('hidden');
       ctx.clearRect(0, 0, el.canvas.width, el.canvas.height);
+    }
+
+    function redrawAllStrokes() {
+      ctx.clearRect(0, 0, el.canvas.width, el.canvas.height);
+      committedStrokes.forEach(drawStrokeOnCanvas);
+      if (pendingStroke) drawStrokeOnCanvas(pendingStroke);
     }
 
     function drawStrokeOnCanvas(stroke) {
@@ -1152,6 +1274,8 @@
 
     function canIDrawNow() {
       return Boolean(
+        !amISpectator() &&
+        !pendingStroke &&
         currentRoom &&
         currentRoom.state === 'jogando' &&
         currentRoom.mode === 'impostor_desenho' &&
@@ -1199,16 +1323,32 @@
       isDrawing = false;
       ctx.restore();
       if (currentStrokePoints.length > 0) {
-        hasDrawnOnce = true;
-        socket.emit('desenho_traco', {
+        pendingStroke = {
           color: selectedColor,
           size: 6,
           points: currentStrokePoints
-        });
-        playTone(480, 0.08, 'sine', 0.05);
+        };
+        redrawAllStrokes();
+        el.drawConfirmBar.classList.remove('hidden');
       }
       currentStrokePoints = [];
     }
+
+    el.btnDrawConfirm.addEventListener('click', () => {
+      if (!pendingStroke) return;
+      const toSend = pendingStroke;
+      pendingStroke = null;
+      hasDrawnOnce = true;
+      el.drawConfirmBar.classList.add('hidden');
+      socket.emit('desenho_traco', toSend);
+      playTone(480, 0.08, 'sine', 0.05);
+    });
+
+    el.btnDrawUndo.addEventListener('click', () => {
+      pendingStroke = null;
+      el.drawConfirmBar.classList.add('hidden');
+      redrawAllStrokes();
+    });
 
     el.canvas.addEventListener('pointerup', finishStroke);
     el.canvas.addEventListener('pointercancel', finishStroke);
@@ -1242,6 +1382,7 @@
       socket.emit('criar_sala', { playerName: name, usedHistory, customDecks: savedDecks }, (res) => {
         if (res.success) {
           currentRoom = res.room;
+          saveActiveSession(res.room.code, res.sessionId, name);
           if (res.customDecks) {
             hostCustomDecks = res.customDecks;
             saveJSON(CUSTOM_DECKS_KEY, hostCustomDecks);
@@ -1273,6 +1414,7 @@
       socket.emit('entrar_sala', { roomCode: code, playerName: name }, (res) => {
         if (res.success) {
           currentRoom = res.room;
+          saveActiveSession(res.room.code, res.sessionId, name);
           updateLobbyUI();
           switchScreen('lobby');
           showToast('Você entrou na sala!', 'success');
@@ -1348,6 +1490,15 @@
       btn.addEventListener('click', () => {
         if (!localPlayer.isHost) return;
         socket.emit('mudar_config', { startingLives: Number(btn.dataset.lives) }, (res) => {
+          if (!res.success) showToast(res.error, 'error');
+        });
+      });
+    });
+
+    document.querySelectorAll('.impcount-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (!localPlayer.isHost) return;
+        socket.emit('mudar_config', { impostorCount: Number(btn.dataset.impcount) }, (res) => {
           if (!res.success) showToast(res.error, 'error');
         });
       });
@@ -1602,8 +1753,13 @@
       });
     });
 
-    el.btnLeaveLobby.addEventListener('click', () => window.location.reload());
-    el.btnLeaveGame.addEventListener('click', () => window.location.reload());
+    function leaveRoomExplicitly() {
+      clearActiveSession();
+      socket.emit('sair_sala', () => window.location.reload());
+      setTimeout(() => window.location.reload(), 400);
+    }
+    el.btnLeaveLobby.addEventListener('click', leaveRoomExplicitly);
+    el.btnLeaveGame.addEventListener('click', leaveRoomExplicitly);
 
     el.btnTimerToggle.addEventListener('click', () => {
       if (!localPlayer.isHost || !currentRoom) return;
@@ -1736,6 +1892,10 @@
 
       const isLives = currentRoom.scoringMode === 'vidas';
       const maxLives = currentRoom.startingLives || 3;
+      const isPartyMode = currentRoom.mode === 'palavra_proibida' || currentRoom.mode === 'melhor_letra';
+      const activeCount = currentRoom.activeCount ?? currentRoom.players.length;
+
+      el.impostorCountWrap.classList.toggle('hidden', isPartyMode);
 
       if (localPlayer.isHost) {
         el.themeHost.classList.remove('hidden');
@@ -1768,6 +1928,12 @@
           btn.classList.toggle('theme-pill-active', Number(btn.dataset.lives) === maxLives);
         });
 
+        el.impostorHost.classList.remove('hidden');
+        el.impostorGuest.classList.add('hidden');
+        document.querySelectorAll('.impcount-btn').forEach(btn => {
+          btn.classList.toggle('theme-pill-active', Number(btn.dataset.impcount) === (currentRoom.impostorCount || 1));
+        });
+
         el.btnResetScores.textContent = isLives ? 'Resetar Vidas' : 'Zerar Placar';
         el.btnResetScores.classList.remove('hidden');
         el.infiniteHost.classList.remove('hidden');
@@ -1777,15 +1943,17 @@
         el.btnStart.classList.remove('hidden');
         el.waitMsg.classList.add('hidden');
 
-        const minP = (currentRoom.mode === 'palavra_proibida' || currentRoom.mode === 'melhor_letra') ? 2 : 3;
-        if (currentRoom.players.length >= minP) {
+        const minP = isPartyMode ? 2 : 3;
+        if (activeCount >= minP) {
           el.btnStart.removeAttribute('disabled');
           el.btnStart.classList.add('animate-pulse-glow');
           el.btnStartLabel.textContent = currentRoom.roundNumber > 0 ? 'Iniciar Próxima Rodada' : 'Iniciar Rodada';
         } else {
           el.btnStart.setAttribute('disabled', 'true');
           el.btnStart.classList.remove('animate-pulse-glow');
-          el.btnStartLabel.textContent = `Faltam ${minP - currentRoom.players.length} jogador(es)`;
+          el.btnStartLabel.textContent = isLives && currentRoom.players.length >= minP
+            ? 'Poucos vivos — clique em Resetar Vidas'
+            : `Faltam ${minP - activeCount} jogador(es)`;
         }
       } else {
         el.themeHost.classList.add('hidden');
@@ -1802,6 +1970,9 @@
         el.livesCountWrap.classList.add('hidden');
         el.scoringGuest.classList.remove('hidden');
         el.scoringGuest.textContent = isLives ? `❤️ Vidas (${maxLives}❤️)` : '🏆 Pontos';
+        el.impostorHost.classList.add('hidden');
+        el.impostorGuest.classList.remove('hidden');
+        el.impostorGuest.textContent = (currentRoom.impostorCount === 2) ? '2 Impostores (6+)' : '1 Impostor';
         el.infiniteHost.classList.add('hidden');
         if ((currentRoom.customDeckCount || 0) > 0) {
           el.customGuestInfo.classList.remove('hidden');
@@ -1814,7 +1985,6 @@
         el.waitMsg.classList.remove('hidden');
       }
 
-      // Lista ordenada por vidas (no modo vidas) ou placar (no modo pontos)
       const sorted = [...currentRoom.players].sort((a, b) => isLives
         ? ((b.lives ?? maxLives) - (a.lives ?? maxLives))
         : ((b.score || 0) - (a.score || 0)));
@@ -1838,19 +2008,35 @@
                   ${escapeHtml(p.name)}
                   ${isMe ? '<span class="text-[10px] text-amber-300 font-semibold">(Você)</span>' : ''}
                 </div>
-                <div class="flex items-center gap-1.5 text-[10px] text-slate-400">
+                <div class="flex items-center gap-1.5 text-[10px] text-slate-400 flex-wrap">
                   ${p.isHost ? '<span class="text-amber-300 font-bold">👑 Host</span>' : '<span>Jogador</span>'}
                   ${isLeader ? '<span class="text-emerald-300 font-bold">• Líder</span>' : ''}
-                  ${isLives && lv === 0 ? '<span class="text-rose-400 font-black">• 💀 Eliminado</span>' : ''}
+                  ${isLives && lv === 0 ? '<span class="text-rose-400 font-black">• 👻 Espectador</span>' : ''}
+                  ${p.disconnected ? '<span class="text-amber-400 font-black animate-pulse">• ⚠️ Reconectando</span>' : ''}
                 </div>
               </div>
             </div>
-            <div class="bg-slate-950 border border-slate-800 px-2.5 py-1 rounded-lg text-xs font-black text-amber-300 shrink-0">
-              ${isLives ? hearts : `${p.score || 0} <span class="text-[9px] text-slate-500">pts</span>`}
+            <div class="flex items-center gap-1.5 shrink-0">
+              <div class="bg-slate-950 border border-slate-800 px-2.5 py-1 rounded-lg text-xs font-black text-amber-300">
+                ${isLives ? hearts : `${p.score || 0} <span class="text-[9px] text-slate-500">pts</span>`}
+              </div>
+              ${localPlayer.isHost && !p.isHost ? `
+                <button type="button" data-kick="${escapeHtml(p.name)}" class="kick-btn p-1.5 rounded-lg bg-slate-900 hover:bg-rose-500/20 border border-slate-800 hover:border-rose-500/40 text-slate-500 hover:text-rose-300 text-[10px] font-black transition-colors" title="Expulsar jogador">✕</button>
+              ` : ''}
             </div>
           </div>
         `;
       }).join('');
+
+      el.playersList.querySelectorAll('.kick-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const targetName = btn.getAttribute('data-kick');
+          socket.emit('expulsar_jogador', { targetName }, (res) => {
+            if (res && res.success) showToast(`${targetName} foi removido da sala.`, 'info');
+            else if (res && res.error) showToast(res.error, 'error');
+          });
+        });
+      });
 
       lucide.createIcons();
     }
@@ -1873,7 +2059,8 @@
       }
 
       const isParty = currentRoom.mode === 'palavra_proibida' || currentRoom.mode === 'melhor_letra';
-      el.gameCard.classList.toggle('hidden', isParty);
+      el.spectatorBanner.classList.toggle('hidden', !amISpectator());
+      el.gameCard.classList.toggle('hidden', isParty || amISpectator());
       el.speakingOrderBar.classList.toggle('hidden', isParty);
 
       el.speakingOrderList.innerHTML = (currentRoom.speakingOrder || []).map((name, idx) => `
@@ -1896,14 +2083,15 @@
         return;
       }
 
+      const playingPlayers = currentRoom.players.filter(p => !p.isSpectator);
       if (!currentRoom.answersRevealed) {
         el.panelSecretAnswer.classList.remove('hidden');
         el.panelRevealedAnswers.classList.add('hidden');
 
         const answered = currentRoom.answeredPlayers || [];
-        el.answerProgress.textContent = `${answered.length}/${currentRoom.players.length} enviaram`;
+        el.answerProgress.textContent = `${answered.length}/${playingPlayers.length} enviaram`;
 
-        el.answerChips.innerHTML = currentRoom.players.map(p => {
+        el.answerChips.innerHTML = playingPlayers.map(p => {
           const done = answered.includes(p.name);
           return `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${
             done
@@ -1912,7 +2100,10 @@
           }">${done ? '🔒' : '⏳'} ${escapeHtml(p.name)}</span>`;
         }).join('');
 
-        if (myAnswerSent || answered.includes(localPlayer.name)) {
+        if (amISpectator()) {
+          el.answerInputArea.classList.add('hidden');
+          el.answerSentMsg.classList.add('hidden');
+        } else if (myAnswerSent || answered.includes(localPlayer.name)) {
           el.answerInputArea.classList.add('hidden');
           el.answerSentMsg.classList.remove('hidden');
         } else {
@@ -1927,7 +2118,7 @@
         el.revealedMainQ.textContent = currentRoom.mainQuestion || '---';
 
         const ans = currentRoom.answers || {};
-        el.revealedGrid.innerHTML = currentRoom.players.map(p => `
+        el.revealedGrid.innerHTML = playingPlayers.map(p => `
           <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 text-center space-y-1">
             <span class="text-[10px] font-black uppercase tracking-wider text-violet-300 block truncate">${escapeHtml(p.name)}</span>
             <p class="text-sm font-black text-amber-300 break-words leading-tight">${escapeHtml(ans[p.name] || '(não respondeu)')}</p>
@@ -1966,7 +2157,7 @@
       }
 
       el.drawCounter.textContent = `${d.totalTurns || 0}/${d.maxTurns || 0} traços`;
-      el.btnDrawSkip.classList.toggle('hidden', !(inDrawingPhase && (localPlayer.isHost || isMyTurn)));
+      el.btnDrawSkip.classList.toggle('hidden', !(inDrawingPhase && localPlayer.isHost));
       el.btnDrawClear.classList.toggle('hidden', !localPlayer.isHost);
       el.btnDrawToVote.classList.toggle('hidden', !(inDrawingPhase && localPlayer.isHost));
     }
@@ -2011,8 +2202,8 @@
         const yesCount = Object.values(pending.votes || {}).filter(Boolean).length;
         const noCount = Object.values(pending.votes || {}).filter(v => !v).length;
 
-        el.forbPendingBtns.classList.toggle('hidden', isSpeaker);
-        el.forbPendingHostBtns.classList.toggle('hidden', !(localPlayer.isHost && isSpeaker));
+        el.forbPendingBtns.classList.toggle('hidden', isSpeaker || amISpectator());
+        el.forbPendingHostBtns.classList.toggle('hidden', !localPlayer.isHost);
         if (isSpeaker) {
           el.forbPendingStatus.textContent = `Aguardando avaliação dos outros (✅ ${yesCount} • ❌ ${noCount} / ${pending.needed} p/ decidir)`;
         } else if (myEval !== undefined) {
@@ -2057,8 +2248,8 @@
       const inEntry = currentRoom.phase === 'letra_envio';
       const alreadySent = l.entries.some(e => e.player === localPlayer.name);
 
-      el.letterInputArea.classList.toggle('hidden', !inEntry || alreadySent);
-      el.letterSentMsg.classList.toggle('hidden', !(inEntry && alreadySent));
+      el.letterInputArea.classList.toggle('hidden', !inEntry || alreadySent || amISpectator());
+      el.letterSentMsg.classList.toggle('hidden', !(inEntry && alreadySent && !amISpectator()));
       el.btnLetterToVote.classList.toggle('hidden', !(inEntry && localPlayer.isHost));
 
       el.letterEntriesList.innerHTML = l.entries.length === 0
@@ -2082,6 +2273,7 @@
       const isLetterMode = currentRoom.mode === 'melhor_letra';
       el.votingTitle.textContent = isLetterMode ? 'Qual foi a MELHOR resposta?' : 'Quem é o Impostor?';
 
+      const playingPlayers = currentRoom.players.filter(p => !p.isSpectator);
       const secret = Boolean(voteState.secretVoting);
       const revealed = Boolean(voteState.votingRevealed);
       const votedPlayers = voteState.votedPlayers || [];
@@ -2094,7 +2286,7 @@
       } else if (secret) {
         el.votingStatus.textContent = 'Secreta (3,2,1)';
         el.votingStatus.className = 'bg-amber-400/15 text-amber-300 border border-amber-400/30 text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full';
-        el.votingHint.textContent = `Voto secreto! ${votedPlayers.length}/${currentRoom.players.length} já votaram.`;
+        el.votingHint.textContent = `Voto secreto! ${votedPlayers.length}/${playingPlayers.length} já votaram.`;
       } else {
         el.votingStatus.textContent = 'Aberta';
         el.votingStatus.className = 'bg-violet-500/15 text-violet-300 border border-violet-500/30 text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full';
@@ -2103,13 +2295,14 @@
 
       const myVoteTarget = votes[localPlayer.name] || window.__mySecretVote || null;
 
-      el.votingList.innerHTML = currentRoom.players.map(p => {
+      el.votingList.innerHTML = playingPlayers.map(p => {
         const isSelf = p.name.toLowerCase() === localPlayer.name.toLowerCase();
         const hasVoted = votedPlayers.includes(p.name);
         const isMyChoice = myVoteTarget === p.name;
         const letterEntry = isLetterMode && currentRoom.letter
           ? currentRoom.letter.entries.find(e => e.player === p.name)
           : null;
+        const canReceiveVote = !isLetterMode || Boolean(letterEntry);
 
         let votersTags = '';
         let voteCountBadge = '';
@@ -2130,10 +2323,10 @@
                 ${hasVoted && !revealed ? '<span class="text-[10px] text-emerald-400 font-black" title="Já votou">✓</span>' : ''}
                 ${voteCountBadge}
               </div>
-              ${letterEntry ? `<div class="text-xs font-black text-amber-300 mt-0.5">“${escapeHtml(letterEntry.word)}”</div>` : ''}
+              ${isLetterMode ? `<div class="text-xs font-black mt-0.5 ${letterEntry ? 'text-amber-300' : 'text-slate-500 italic'}">${letterEntry ? `“${escapeHtml(letterEntry.word)}”` : '(não enviou resposta)'}</div>` : ''}
               ${votersTags}
             </div>
-            ${!isSelf && !revealed && !blocked ? `
+            ${!isSelf && !amISpectator() && canReceiveVote && !revealed && !blocked ? `
               <button type="button" data-vote-target="${escapeHtml(p.name)}"
                 class="vote-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-black transition-all active:scale-95 ${
                   isMyChoice
@@ -2235,28 +2428,35 @@
         el.resultCivilWord.textContent = data.civilWord || '---';
         el.resultImpostorWord.textContent = data.impostorWord || '---';
 
+        const impList = Array.isArray(data.impostorNames) && data.impostorNames.length > 0
+          ? data.impostorNames
+          : (data.impostorName ? [data.impostorName] : []);
+        const impPlural = impList.length > 1;
         if (data.wasImpostorCaught) {
           el.resultIcon.textContent = '🏆';
           el.resultTitle.textContent = 'Impostor Descoberto!';
+          const targetLabel = data.caughtName || data.impostorName;
+          const extraOther = impPlural ? ` (Impostores: ${escapeHtml(impList.join(' e '))})` : '';
           el.resultDesc.innerHTML = isLives
-            ? `A maioria pegou <strong>${escapeHtml(data.impostorName)}</strong> (${data.maxVotes}v) — perdeu 1 vida!`
-            : `A maioria pegou <strong>${escapeHtml(data.impostorName)}</strong> com ${data.maxVotes} voto(s)! (+2 pts para quem acertou)`;
+            ? `A maioria pegou <strong>${escapeHtml(targetLabel)}</strong> (${data.maxVotes}v) — perdeu 1 vida!${extraOther}`
+            : `A maioria pegou <strong>${escapeHtml(targetLabel)}</strong> com ${data.maxVotes} voto(s)! (+2 pts para quem acertou)${extraOther}`;
           el.resultCard.className = 'glass-panel p-4 rounded-2xl border-2 border-emerald-500/50 space-y-3.5';
         } else {
           el.resultIcon.textContent = '😈';
-          el.resultTitle.textContent = 'Vitória do Impostor!';
+          el.resultTitle.textContent = impPlural ? 'Vitória dos Impostores!' : 'Vitória do Impostor!';
           const extra = data.isTie
-            ? `Empate no topo (${data.mostVoted.map(escapeHtml).join(', ')}) salvou o Impostor!`
+            ? `Empate no topo (${data.mostVoted.map(escapeHtml).join(', ')}) salvou ${impPlural ? 'os Impostores' : 'o Impostor'}!`
             : data.mostVoted && data.mostVoted.length > 0
               ? `Mais votado foi <strong>${escapeHtml(data.mostVoted.join(', '))}</strong> (${data.maxVotes}v).`
               : 'Ninguém recebeu votos.';
           el.resultDesc.innerHTML = isLives
-            ? `${extra} O Impostor era <strong>${escapeHtml(data.impostorName)}</strong>! Civis que erraram perderam -1 ❤️.`
-            : `${extra} O verdadeiro Impostor era <strong>${escapeHtml(data.impostorName)}</strong> (+3 pts)!`;
+            ? `${extra} ${impPlural ? 'Os Impostores eram' : 'O Impostor era'} <strong>${escapeHtml(data.impostorName)}</strong>! Civis que erraram perderam -1 ❤️.`
+            : `${extra} ${impPlural ? 'Os Impostores eram' : 'O verdadeiro Impostor era'} <strong>${escapeHtml(data.impostorName)}</strong> (+3 pts)!`;
           el.resultCard.className = 'glass-panel p-4 rounded-2xl border-2 border-rose-500/50 space-y-3.5';
         }
       }
 
+      const impSet = new Set(Array.isArray(data.impostorNames) ? data.impostorNames : (data.impostorName ? [data.impostorName] : []));
       const sorted = [...(data.players || [])].sort((a, b) => isLives
         ? ((b.lives ?? maxLives) - (a.lives ?? maxLives))
         : ((b.score || 0) - (a.score || 0)));
@@ -2264,7 +2464,7 @@
         const deltaPts = (data.scoreDelta && data.scoreDelta[p.name]) || 0;
         const deltaLv = (data.livesDelta && data.livesDelta[p.name]) || 0;
         const lv = p.lives ?? maxLives;
-        const isImp = data.impostorName && p.name === data.impostorName;
+        const isImp = impSet.has(p.name);
         return `
           <div class="flex items-center justify-between text-xs bg-slate-950/80 border border-slate-800/80 px-3 py-2 rounded-xl">
             <span class="font-bold text-slate-100">
@@ -2335,7 +2535,7 @@
       }
     });
 
-    socket.on('jogo_iniciado', (data) => {
+    function applyPrivateStart(data, silent = false) {
       localPlayer.role = data.role;
       localPlayer.word = data.word;
       localPlayer.clue = data.clue;
@@ -2368,7 +2568,19 @@
 
       el.secretWord.textContent = data.word || '---';
       el.clueText.textContent = data.clue || '---';
-      playTone(440, 0.14, 'triangle', 0.06);
+      if (!silent) playTone(440, 0.14, 'triangle', 0.06);
+    }
+
+    socket.on('jogo_iniciado', (data) => {
+      applyPrivateStart(data, false);
+      if (currentRoom) {
+        updateGameHeaderAndOrder();
+        updateSecretAnswerUI();
+        updateDrawingUI();
+        updateForbiddenUI();
+        updateLetterUI();
+        updateVotingUI();
+      }
     });
 
     socket.on('respostas_reveladas', (data) => {
@@ -2392,7 +2604,8 @@
     });
 
     socket.on('desenho_traco_novo', (stroke) => {
-      drawStrokeOnCanvas(stroke);
+      committedStrokes.push(stroke);
+      redrawAllStrokes();
     });
 
     socket.on('desenho_limpo', () => {
@@ -2500,13 +2713,83 @@
       }
     });
 
+    socket.on('expulso_da_sala', ({ message }) => {
+      clearActiveSession();
+      currentRoom = null;
+      switchScreen('welcome');
+      showToast(message || 'Você foi removido da sala.', 'error');
+    });
+
     socket.on('disconnect', () => {
-      el.connDot.className = 'w-2 h-2 rounded-full bg-rose-500';
-      showToast('Conexão perdida com o servidor...', 'error');
+      el.connDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+      el.connText.textContent = 'Reconectando...';
+      showToast('Conexão pausada — reconectando automaticamente...', 'info');
     });
 
     socket.on('connect', () => {
       el.connDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+      el.connText.textContent = 'Online';
+
+      // Reconexão automática se havia sessão ativa (bloqueio de tela no celular / F5 dentro de 30s)
+      const saved = loadActiveSession();
+      if (saved && saved.roomCode && saved.sessionId) {
+        socket.emit('reconectar_sala', { roomCode: saved.roomCode, sessionId: saved.sessionId }, (res) => {
+          if (!res || !res.success) {
+            clearActiveSession();
+            if (currentRoom) {
+              currentRoom = null;
+              switchScreen('welcome');
+              showToast('Sua sessão na sala expirou.', 'error');
+            }
+            return;
+          }
+          localPlayer.name = res.playerName || saved.playerName;
+          currentRoom = res.room;
+          syncLocalHostFlag();
+          if (res.customDecks) {
+            hostCustomDecks = res.customDecks;
+            saveJSON(CUSTOM_DECKS_KEY, hostCustomDecks);
+          }
+
+          voteState = {
+            secretVoting: res.room.secretVoting,
+            votingRevealed: res.room.votingRevealed,
+            votedPlayers: res.room.votedPlayers || [],
+            votes: res.room.votes || {}
+          };
+
+          if (res.room.state === 'lobby') {
+            updateLobbyUI();
+            switchScreen('lobby');
+          } else {
+            const ps = res.privateState || {};
+            if (ps.myVote) window.__mySecretVote = ps.myVote;
+            if (ps.gameStart) applyPrivateStart(ps.gameStart, true);
+            if (Array.isArray(ps.strokes)) {
+              committedStrokes = ps.strokes;
+              pendingStroke = null;
+              el.drawConfirmBar.classList.add('hidden');
+              redrawAllStrokes();
+            }
+            switchScreen('game');
+            updateGameHeaderAndOrder();
+            updateSecretAnswerUI();
+            updateDrawingUI();
+            updateForbiddenUI();
+            updateLetterUI();
+            updateVotingUI();
+            if (ps.answersReveal && ps.answersReveal.youAreImpostor) {
+              localPlayer.role = 'Impostor';
+              el.secretImpostorQuestion.textContent = `Sua pergunta era: "${ps.answersReveal.yourQuestion}". Disfarce e sustente a sua tese!`;
+              el.secretImpostorBanner.classList.remove('hidden');
+            }
+            if (ps.lastResult) {
+              renderResultCard(ps.lastResult);
+            }
+          }
+          showToast(`Reconectado à sala ${res.room.code}!`, 'success');
+        });
+      }
     });
   </script>
 </body>

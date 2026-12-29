@@ -19,6 +19,14 @@ function verifyAIPin(socketId, inputPin) {
   }
 
   const now = Date.now();
+  // Limpa registros expirados para evitar acúmulo em memória no Render
+  if (pinFailures.size > 100) {
+    for (const [sid, st] of pinFailures.entries()) {
+      if ((st.lockedUntil || 0) < now && now - (st.lastAttempt || 0) > 300_000) {
+        pinFailures.delete(sid);
+      }
+    }
+  }
   const state = pinFailures.get(socketId);
   if (state && state.lockedUntil > now) {
     const secs = Math.ceil((state.lockedUntil - now) / 1000);
@@ -41,6 +49,7 @@ function verifyAIPin(socketId, inputPin) {
   const nextCount = (state ? state.count : 0) + 1;
   pinFailures.set(socketId, {
     count: nextCount,
+    lastAttempt: now,
     lockedUntil: nextCount >= 5 ? now + 60_000 : 0
   });
   return { ok: false, error: 'PIN secreto incorreto!' };
