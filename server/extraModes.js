@@ -200,8 +200,13 @@ function setupMaletaRound(room, active, shuffle) {
 function setupTimerDraftRound(room, active, shuffle) {
   const td = room.timerDraft;
   const slot = td.slots[td.roundIdx];
-  const targets = [2000, 2500, 3000, 3500];
-  td.targetMs = targets[Math.floor(Math.random() * targets.length)];
+  // Tempo-alvo totalmente aleatório entre 1.50s e 7.50s (ex.: 2.37s, 5.84s, 3.19s)
+  const prevTarget = td.targetMs;
+  let nextTarget;
+  do {
+    nextTarget = 1500 + Math.floor(Math.random() * 6001); // 1500..7500 ms
+  } while (prevTarget && Math.abs(nextTarget - prevTarget) < 600);
+  td.targetMs = nextTarget;
   const pool = buildShuffledSlotPool(td.poolTheme, slot, shuffle);
   td.shownCard = pool[0];
   td.mysteryCard = pool[1];

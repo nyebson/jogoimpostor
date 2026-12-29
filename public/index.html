@@ -2198,10 +2198,15 @@
       tdRaf = null;
     }
 
+    function getTdHideAfterMs() {
+      const target = (currentRoom && currentRoom.timerDraft && currentRoom.timerDraft.targetMs) || 2500;
+      return Math.max(500, Math.min(1100, Math.round(target * 0.35)));
+    }
+
     function tickTdChrono() {
       if (!tdRunning) return;
       const elapsed = performance.now() - tdStartAt;
-      if (elapsed < 850) {
+      if (elapsed < getTdHideAfterMs()) {
         el.tdClockDisplay.textContent = `${(elapsed / 1000).toFixed(2)}s`;
       } else {
         el.tdClockDisplay.textContent = '?.??s';
@@ -2871,7 +2876,9 @@
         el.btnTdChrono.textContent = '✅ Tempo registrado! Aguardando os outros...';
         el.btnTdChrono.className = 'w-full py-3 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-black text-xs';
       }
-      el.tdChronoStatus.textContent = `${(td.stoppedPlayers || []).length}/${currentRoom.activeCount || currentRoom.players.length} já pararam o cronômetro.`;
+      el.tdChronoStatus.textContent = alreadyStopped
+        ? `${(td.stoppedPlayers || []).length}/${currentRoom.activeCount || currentRoom.players.length} já pararam o cronômetro.`
+        : `O visor esconde após ${(getTdHideAfterMs() / 1000).toFixed(2)}s — acerte no feeling! (${(td.stoppedPlayers || []).length}/${currentRoom.activeCount || currentRoom.players.length} prontos)`;
       el.btnTdForceClose.classList.toggle('hidden', !(localPlayer.isHost && td.stage === 'cronometro'));
 
       // Fase escolha do vencedor
