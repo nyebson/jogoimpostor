@@ -35,6 +35,19 @@
   background-size: 20px 20px;
 }
 
+@media (min-width: 1024px) {
+  /* No PC, aproveita melhor a tela sem esticar o layout de celular */
+  #drawing-canvas {
+    background-size: 28px 28px;
+  }
+  #screen-welcome,
+  #screen-lobby {
+    max-width: 34rem;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
 .custom-scroll::-webkit-scrollbar {
   width: 4px;
 }

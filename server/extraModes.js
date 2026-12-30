@@ -15,6 +15,38 @@ function slotBase(slotName) {
   return String(slotName || '').replace(/\s+\d+$/, '').trim();
 }
 
+function getUsedSet(room, mode) {
+  if (!room.usedKeysByMode) room.usedKeysByMode = {};
+  if (!(room.usedKeysByMode[mode] instanceof Set)) {
+    room.usedKeysByMode[mode] = new Set(Array.isArray(room.usedKeysByMode[mode]) ? room.usedKeysByMode[mode] : []);
+  }
+  return room.usedKeysByMode[mode];
+}
+
+// Sorteia priorizando nomes ainda não usados na sala (anti-repetição entre jogos!)
+function drawUnusedSlotItems(room, mode, poolTheme, slot, count, shuffle) {
+  const src = (DRAFT_POOL[poolTheme] && DRAFT_POOL[poolTheme].bySlot[slot]) || DRAFT_POOL.futebol.bySlot[slot];
+  const used = getUsedSet(room, mode);
+  const keyOf = (item) => `${poolTheme}:${slot}:${item.name}`;
+
+  let fresh = shuffle(src.filter(x => !used.has(keyOf(x))));
+  let picked = fresh.slice(0, count);
+
+  // Se acabaram os inéditos nesta posição, limpa só essa posição do histórico e completa
+  if (picked.length < count) {
+    const prefix = `${poolTheme}:${slot}:`;
+    for (const k of Array.from(used)) {
+      if (k.startsWith(prefix)) used.delete(k);
+    }
+    const pickedNames = new Set(picked.map(x => x.name));
+    const refill = shuffle(src.filter(x => !pickedNames.has(x.name)));
+    picked = [...picked, ...refill].slice(0, count);
+  }
+
+  picked.forEach(item => used.add(keyOf(item)));
+  return picked.map(x => ({ ...x, slot, positions: [slot] }));
+}
+
 function buildShuffledSlotPool(poolTheme, slot, shuffle) {
   const src = (DRAFT_POOL[poolTheme] && DRAFT_POOL[poolTheme].bySlot[slot]) || DRAFT_POOL.futebol.bySlot[slot];
   return shuffle(src.map(x => ({ ...x, slot, positions: [slot] })));
@@ -139,9 +171,9 @@ function initExtraMode(room, active, helpers) {
       const perSlot = Math.min(6, Math.max(3, active.length + 1));
       slots.forEach(slot => {
         if (slot === 'Coringa') {
-          queue.push(...buildShuffledSlotPool(poolTheme, 'Coringa', shuffle).slice(0, Math.max(3, active.length)));
+          queue.push(...drawUnusedSlotItems(room, 'leilao_time', poolTheme, 'Coringa', Math.max(3, active.length), shuffle));
         } else {
-          queue.push(...buildShuffledSlotPool(poolTheme, slot, shuffle).slice(0, perSlot));
+          queue.push(...drawUnusedSlotItems(room, 'leilao_time', poolTheme, slot, perSlot, shuffle));
         }
       });
       finalQueue = shuffle(queue);
@@ -242,11 +274,11 @@ function setupMaletaRound(room, active, shuffle) {
   const slot = m.slots[m.roundIdx];
   // Escala livremente com o número de jogadores (+3 sobrando p/ sempre haver choque!)
   const caseCount = Math.max(5, active.length + 3);
-  const src = (DRAFT_POOL[m.poolTheme] && DRAFT_POOL[m.poolTheme].bySlot[slot]) || DRAFT_POOL.futebol.bySlot[slot];
-  let pool = shuffle(src.map(x => ({ ...x, slot })));
+  // Anti-repetição entre jogos: prioriza nomes ainda não sorteados na sala!
+  let pool = drawUnusedSlotItems(room, 'jogo_maleta', m.poolTheme, slot, caseCount, shuffle);
   if (pool.length < caseCount) {
-    // Completa com coringas caso uma sala muito grande (>16 jog) precise
-    const extras = shuffle((DRAFT_POOL[m.poolTheme].bySlot.Coringa || []).map(x => ({ ...x, slot })));
+    const extras = drawUnusedSlotItems(room, 'jogo_maleta', m.poolTheme, 'Coringa', caseCount - pool.length, shuffle)
+      .map(x => ({ ...x, slot }));
     pool = [...pool, ...extras];
   }
   m.cases = pool.slice(0, caseCount).map((item, idx) => ({
@@ -269,7 +301,7 @@ function setupTimerDraftRound(room, active, shuffle) {
     nextTarget = 1500 + Math.floor(Math.random() * 6001);
   } while (prevTarget && Math.abs(nextTarget - prevTarget) < 600);
   td.targetMs = nextTarget;
-  const pool = buildShuffledSlotPool(td.poolTheme, slot, shuffle);
+  const pool = drawUnusedSlotItems(room, 'troque_timer', td.poolTheme, slot, Math.max(2, active.length + 1), shuffle);
   td.shownCard = pool[0];
   td.mysteryCard = pool[1];
   td.extraCards = pool.slice(2, Math.max(2, active.length + 1));

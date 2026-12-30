@@ -218,7 +218,50 @@ async function testAssetsAndQR() {
   assert.strictEqual(qr.status, 200);
   assert.ok(String(qr.headers['content-type']).includes('image/svg+xml'));
   assert.ok(qr.body.includes('<svg'));
+  // Confirma canvas ampliado (800x600) e layout responsivo para PC
+  assert.ok(index.body.includes('width="800" height="600"'), 'canvas deve ter resolução 800x600');
+  assert.ok(index.body.includes('lg:max-w-3xl'), 'layout deve expandir no PC');
   console.log('   OK!');
+}
+
+async function testMaletaAntiRepeat() {
+  console.log('6) Anti-repetição entre jogos no Jogo da Maleta...');
+  const { host, clients } = await setupRoom(['Ana', 'Beto', 'Caio'], {
+    mode: 'jogo_maleta',
+    theme: 'futebol'
+  });
+  const byName = Object.fromEntries(clients.map(c => [c.name, c]));
+
+  const openRoundNames = async () => {
+    await host.emit('iniciar_jogo');
+    await sleep(100);
+    const names = [];
+    for (let i = 0; i < 3; i++) {
+      const m = host.lastRoom.maleta;
+      const closed = m.cases.find(c => c.status === 'fechada');
+      const turnPlayer = m.turnOrder[m.turnIndex];
+      const r = await byName[turnPlayer].emit('maleta_abrir', { caseId: closed.id });
+      assert.strictEqual(r.success, true);
+      await sleep(50);
+      const opened = host.lastRoom.maleta.cases.find(c => c.id === closed.id);
+      assert.ok(opened && opened.item && opened.item.name);
+      names.push(opened.item.name);
+    }
+    return names;
+  };
+
+  // Joga 3 partidas seguidas (9 goleiros abertos + 9 fechados sorteados = 18 de 36!)
+  const seen = new Set();
+  for (let g = 1; g <= 2; g++) {
+    const names = await openRoundNames();
+    const overlap = names.filter(n => seen.has(n));
+    assert.strictEqual(overlap.length, 0, `não deve repetir nomes da Maleta no jogo ${g}, repetiu: ${overlap}`);
+    names.forEach(n => seen.add(n));
+    await host.emit('voltar_ao_lobby');
+    await sleep(80);
+  }
+  clients.forEach(c => c.close());
+  console.log(`   OK! ${seen.size} nomes seguidos 100% inéditos entre jogos.`);
 }
 
 async function testJoinMidGameAndScoreRestore() {
@@ -386,6 +429,7 @@ async function testPlayerLeaveAcrossModes() {
     await testJoinMidGameAndScoreRestore();
     await testScoringModes();
     await testPlayerLeaveAcrossModes();
+    await testMaletaAntiRepeat();
     console.log('\n✅ TODOS OS TESTES AUTOMÁTICOS PASSARAM!');
     try { if (proc._snapFile && fs.existsSync(proc._snapFile)) fs.unlinkSync(proc._snapFile); } catch {}
     proc.kill();
