@@ -264,6 +264,32 @@ async function testMaletaAntiRepeat() {
   console.log(`   OK! ${seen.size} nomes seguidos 100% inéditos entre jogos.`);
 }
 
+async function testLongDrawingStroke() {
+  console.log('7) Desenho longo (1.500 pontos) preserva início e fim do traço...');
+  const { host, clients } = await setupRoom(['Ana', 'Beto', 'Caio'], {
+    mode: 'impostor_desenho',
+    theme: 'futebol'
+  });
+  const byName = Object.fromEntries(clients.map(c => [c.name, c]));
+  await host.emit('iniciar_jogo');
+  await sleep(100);
+  const drawerName = host.lastRoom.drawing.currentDrawer;
+  const points = [];
+  for (let i = 0; i < 1500; i++) {
+    points.push({ x: i / 1499, y: (i / 1499) * 0.88 });
+  }
+  const strokeP = host.waitFor('desenho_traco_novo');
+  byName[drawerName].ws.send(`42${JSON.stringify(['desenho_traco', { color: '#facc15', size: 6, points }])}`);
+  const received = await strokeP;
+  assert.ok(received.points.length <= 1200, `deve limitar a 1200 pontos, veio ${received.points.length}`);
+  assert.strictEqual(received.points[0].x, 0, 'deve preservar ponto inicial');
+  const lastPt = received.points[received.points.length - 1];
+  assert.strictEqual(lastPt.x, 1, `deve preservar ponto final (x=1), veio ${lastPt.x}`);
+  assert.strictEqual(Math.round(lastPt.y * 100), 88, `deve preservar ponto final (y=0.88), veio ${lastPt.y}`);
+  clients.forEach(c => c.close());
+  console.log(`   OK! 1.500 pontos -> ${received.points.length} pontos com início e fim intactos.`);
+}
+
 async function testJoinMidGameAndScoreRestore() {
   console.log('3) Entrar com partida em andamento (espectador) + restaurar placar após saída...');
   const { code, host, clients, sessions } = await setupRoom(['Ana', 'Beto', 'Caio'], {
@@ -430,6 +456,7 @@ async function testPlayerLeaveAcrossModes() {
     await testScoringModes();
     await testPlayerLeaveAcrossModes();
     await testMaletaAntiRepeat();
+    await testLongDrawingStroke();
     console.log('\n✅ TODOS OS TESTES AUTOMÁTICOS PASSARAM!');
     try { if (proc._snapFile && fs.existsSync(proc._snapFile)) fs.unlinkSync(proc._snapFile); } catch {}
     proc.kill();

@@ -91,6 +91,8 @@
       };
     }
 
+    const MIN_POINT_DIST_SQ = 0.0022 * 0.0022; // ~1.7px no canvas 800x600 (evita centenas de pontos repetidos)
+
     el.canvas.addEventListener('pointerdown', (e) => {
       if (!canIDrawNow()) return;
       e.preventDefault();
@@ -110,15 +112,26 @@
       if (!isDrawing) return;
       e.preventDefault();
       const pt = getCanvasPoint(e);
+      const last = currentStrokePoints[currentStrokePoints.length - 1];
+      const dx = pt.x - last.x;
+      const dy = pt.y - last.y;
+      if (dx * dx + dy * dy < MIN_POINT_DIST_SQ) return;
       currentStrokePoints.push(pt);
       ctx.lineTo(pt.x * el.canvas.width, pt.y * el.canvas.height);
       ctx.stroke();
     });
 
-    function finishStroke() {
+    function finishStroke(evt) {
       if (!isDrawing) return;
       isDrawing = false;
       ctx.restore();
+      if (evt && typeof evt.clientX === 'number') {
+        const endPt = getCanvasPoint(evt);
+        const last = currentStrokePoints[currentStrokePoints.length - 1];
+        if (!last || endPt.x !== last.x || endPt.y !== last.y) {
+          currentStrokePoints.push(endPt);
+        }
+      }
       if (currentStrokePoints.length > 0) {
         pendingStroke = {
           color: selectedColor,

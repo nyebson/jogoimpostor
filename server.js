@@ -1569,6 +1569,22 @@ io.on('connection', (socket) => {
     if (callback) callback({ success: true });
   });
 
+  // Reamostra traços muito longos preservando sempre o início e o final (nunca corta o fim!)
+  function downsamplePoints(rawPoints, maxPoints = 1200) {
+    const clean = rawPoints.map(pt => ({
+      x: Math.min(1, Math.max(0, Number(pt && pt.x) || 0)),
+      y: Math.min(1, Math.max(0, Number(pt && pt.y) || 0))
+    }));
+    if (clean.length <= maxPoints) return clean;
+    const out = [clean[0]];
+    const step = (clean.length - 1) / (maxPoints - 1);
+    for (let i = 1; i < maxPoints - 1; i++) {
+      out.push(clean[Math.round(i * step)]);
+    }
+    out.push(clean[clean.length - 1]);
+    return out;
+  }
+
   // 6. Desenho compartilhado (modo impostor_desenho — 1 traço por turno)
   socket.on('desenho_traco', (stroke) => {
     const { room, player } = findRoomBySocketId(socket.id);
@@ -1583,10 +1599,7 @@ io.on('connection', (socket) => {
       color: typeof stroke.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(stroke.color) ? stroke.color : '#a855f7',
       size: Math.min(18, Math.max(2, Number(stroke.size) || 5)),
       author: player.name,
-      points: stroke.points.slice(0, 400).map(pt => ({
-        x: Math.min(1, Math.max(0, Number(pt.x) || 0)),
-        y: Math.min(1, Math.max(0, Number(pt.y) || 0))
-      }))
+      points: downsamplePoints(stroke.points, 1200)
     };
 
     room.drawing.strokes.push(cleanStroke);
